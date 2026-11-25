@@ -14,12 +14,13 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { createTwoFilesPatch } from 'diff';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   type Concept,
   type ConflictChoice,
   type SaveConflict,
+  newSiteBranch,
   useConcepts,
   useCreateConcept,
   useSavePage,
@@ -93,6 +94,12 @@ export function SaveModal({
   const [selection, setSelection] = useState<string | null>(
     currentBranch === 'main' ? NEW : currentBranch,
   );
+  // Een site die nog niet gepubliceerd is, bestaat alleen op zijn eigen branch:
+  // daar gaat alles heen, geen los concept vanaf main.
+  const unmerged = concepts?.find((c) => c.branch === newSiteBranch(site));
+  useEffect(() => {
+    if (unmerged && selection === NEW) setSelection(unmerged.branch);
+  }, [unmerged, selection]);
   const [conceptTitle, setConceptTitle] = useState('');
   const [message, setMessage] = useState(
     defaultMessage ?? `Lesmateriaal bijwerken: ${path}`,
@@ -137,8 +144,9 @@ export function SaveModal({
       !list.some((option) => option.value === currentBranch)
     )
       list.unshift({ value: currentBranch, label: 'Huidig concept' });
+    if (unmerged) return list;
     return [{ value: NEW, label: 'Nieuw concept' }, ...list];
-  }, [concepts, site, currentBranch]);
+  }, [concepts, site, currentBranch, unmerged]);
 
   const isNew = selection === NEW;
   const ready =

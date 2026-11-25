@@ -16,6 +16,7 @@ from app.config import get_registry, get_settings
 from app.github.client import GitHubClient, repo_path
 
 CONCEPT_PREFIX = "concept/"
+NEW_SITE_PREFIX = "nieuwe-site-"
 # De verplichte CI-check: de aggregerende job `build` in docs/.github/workflows/build.yml.
 REQUIRED_CHECK = "build"
 _OK_CONCLUSIONS = {"success", "skipped", "neutral"}
@@ -168,10 +169,15 @@ def _base36(value: int) -> str:
 
 
 _CONCEPT_RE = re.compile(rf"^{re.escape(CONCEPT_PREFIX)}(?P<site>[a-z][a-z0-9-]*)-[0-9a-z]+$")
+_NEW_SITE_RE = re.compile(rf"^{re.escape(NEW_SITE_PREFIX)}(?P<site>[a-z][a-z0-9-]*)$")
+
+
+def new_site_branch(site: str) -> str:
+    return f"{NEW_SITE_PREFIX}{site}"
 
 
 def concept_site(branch: str) -> str | None:
-    match = _CONCEPT_RE.match(branch)
+    match = _CONCEPT_RE.match(branch) or _NEW_SITE_RE.match(branch)
     return match.group("site") if match else None
 
 
@@ -182,6 +188,17 @@ async def create_concept(client: GitHubClient, site: str, title: str) -> dict:
     een lege commit. Bij squash-publiceren verdwijnt die weer.
     """
     from app.github.commits import multi_file_commit
+
+    # Zolang de site zelf nog in zijn eigen PR zit, staat hij niet op main: een
+    # concept vanaf main mist dan de hele site en faalt in CI.
+    org = get_settings().github_org
+    pending = await client.get(
+        repo_path("/pulls"), params={"head": f"{org}:{new_site_branch(site)}", "state": "open"}
+    )
+    if pending:
+        pr = _pr_summary(pending[0])
+        pr["status"] = "concept"
+        return pr
 
     branch = new_concept_branch(site)
     await create_branch(client, branch)

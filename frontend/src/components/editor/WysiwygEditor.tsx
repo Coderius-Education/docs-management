@@ -5,7 +5,11 @@ import { Crepe, CrepeFeature } from '@milkdown/crepe';
 import { serializerCtx, editorViewCtx } from '@milkdown/kit/core';
 import { Plugin } from '@milkdown/kit/prose/state';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
-import { imageSchema, linkSchema } from '@milkdown/kit/preset/commonmark';
+import {
+  imageSchema,
+  linkSchema,
+  paragraphSchema,
+} from '@milkdown/kit/preset/commonmark';
 import type { Ctx } from '@milkdown/kit/ctx';
 import { resolveAsset, type AssetContext } from '../../lib/authoring/assets';
 import type { Cut } from '../../lib/authoring/insertion';
@@ -176,6 +180,22 @@ export const WysiwygEditor = forwardRef<
         ...prev,
         uploader: async () => [],
       })),
+    );
+    // Milkdown schrijft een lege alinea als `<br />`. Voor MDX is dat JSX, en
+    // dan wordt de hele lijst eromheen een bronblok.
+    crepe.editor.use(
+      paragraphSchema.extendSchema((prev) => (ctx) => {
+        const base = prev(ctx);
+        return {
+          ...base,
+          toMarkdown: {
+            match: base.toMarkdown.match,
+            runner: (state, node) => {
+              if (node.content.size > 0) base.toMarkdown.runner(state, node);
+            },
+          },
+        };
+      }),
     );
     crepe.editor.use(
       $view(imageSchema.node, () => (node) => {

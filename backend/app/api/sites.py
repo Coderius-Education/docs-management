@@ -34,12 +34,14 @@ from app.github.contents import (
     write_page,
 )
 from app.github.merge import hunks, merge_text
-from app.github.pulls import create_branch, create_pr
+from app.github.pulls import create_branch, create_pr, new_site_branch
 from app.scaffold.site_template import (
     CURRICULUM_TS,
     HUISSTIJL_JS,
+    README_MD,
     add_course_to_curriculum,
     add_course_to_huisstijl,
+    add_course_to_readme,
     add_site_to_sites_js,
     add_subject_themes,
     add_subject_to_sites_js,
@@ -221,7 +223,7 @@ async def create_site(
 
     settings = get_settings()
     client = GitHubClient(user_github_token(user))
-    branch = f"nieuwe-site-{slug}"
+    branch = new_site_branch(slug)
     description = tagline or f"Leermateriaal: {title}"
     origin = f"https://{subject_domain}"
 
@@ -230,6 +232,7 @@ async def create_site(
     sites_js = await get_file_text(client, SITES_JS, "main")
     huisstijl_js = await get_file_text(client, HUISSTIJL_JS, "main")
     curriculum_ts = await get_file_text(client, CURRICULUM_TS, "main")
+    readme = await get_file_text(client, README_MD, "main")
     try:
         if new_subject:
             sites_js = add_subject_to_sites_js(sites_js, subject, subject_domain, subject_name)
@@ -245,9 +248,12 @@ async def create_site(
         docs_files[HUISSTIJL_JS] = add_course_to_huisstijl(huisstijl_js, slug, display_name).encode(
             "utf-8"
         )
-        docs_files[CURRICULUM_TS] = add_course_to_curriculum(curriculum_ts, slug, themes[0]).encode(
-            "utf-8"
-        )
+        docs_files[CURRICULUM_TS] = add_course_to_curriculum(
+            curriculum_ts, slug, themes[0], subject
+        ).encode("utf-8")
+        docs_files[README_MD] = add_course_to_readme(
+            readme, site_dir_for(subject, slug), display_name, f"{origin}/{path}/", description
+        ).encode("utf-8")
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -281,7 +287,8 @@ async def create_site(
         "aangevuld (lockfile, huisstijl) en 'Build sites' groen is.",
         f"Publiceer het voorstel: {docs_pr.get('html_url')}. Na de build op main "
         "neemt het beheer het register vanzelf over.",
-        f"Zet niveau, klas en thema van de kaart goed in {CURRICULUM_TS}, en kies "
+        f"Zet niveau, klas, thema en de raakvlakken met het examenprogramma van de "
+        f"kaart goed in {CURRICULUM_TS}, en kies "
         f"eventueel een eigen glyph in {HUISSTIJL_JS}.",
     ]
     if new_subject:

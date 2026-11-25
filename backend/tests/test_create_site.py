@@ -13,6 +13,7 @@ from app.config import get_registry, get_settings, site_dir
 from app.scaffold.site_template import (
     add_course_to_curriculum,
     add_course_to_huisstijl,
+    add_course_to_readme,
     add_site_to_sites_js,
     add_subject_themes,
     add_subject_to_sites_js,
@@ -34,6 +35,7 @@ SITES_JS = (FIXTURES / "sites.js").read_text(encoding="utf-8")
 # Kopieën van packages/shared/huisstijl/index.js en sites/home/src/lib/Curriculum.ts.
 HUISSTIJL_JS = (FIXTURES / "huisstijl.js").read_text(encoding="utf-8")
 CURRICULUM_TS = (FIXTURES / "Curriculum.ts").read_text(encoding="utf-8")
+README_MD = (FIXTURES / "README.md").read_text(encoding="utf-8")
 
 
 def _b64_file(text: str) -> dict:
@@ -101,6 +103,9 @@ def _mock_sources() -> None:
     respx.get(f"{REPO}/contents/sites/home/src/lib/Curriculum.ts").mock(
         return_value=Response(200, json=_b64_file(CURRICULUM_TS))
     )
+    respx.get(f"{REPO}/contents/README.md").mock(
+        return_value=Response(200, json=_b64_file(README_MD))
+    )
 
 
 def _sent_blobs() -> list[str]:
@@ -138,6 +143,12 @@ async def test_create_site_opens_docs_pr_and_db_row(api_client):
     # Huisstijl en homepagekaart gaan mee in het docs-voorstel.
     assert any("{ id: 'demo', label: 'Demo', tint: " in c for c in contents)
     assert any("    id: 'demo',\n    labels: [],\n" in c for c in contents)
+    assert any("examDomains: [{ code: 'D1', strength: 'strong' }]" in c for c in contents)
+    assert any(
+        "| Demo | `sites/informatica/demo` | https://informatica.coderius.nl/demo/ "
+        "| een korte tagline. |" in c
+        for c in contents
+    )
 
     # Alleen het docs-repo: het beheer leest het register daar als artifact.
     assert not [c for c in respx.calls if "docs-management" in str(c.request.url)]
@@ -315,3 +326,28 @@ def test_huisstijl_and_curriculum_mutations():
     assert "    id: 'demo',\n" in entries
     with pytest.raises(ValueError, match="staat al"):
         add_course_to_curriculum(ts, "demo", "Sterrenkunde")
+
+
+def test_curriculum_gives_informatica_a_strong_exam_domain():
+    informatica = add_course_to_curriculum(CURRICULUM_TS, "demo", "Python", "informatica")
+    entry = informatica[informatica.index("    id: 'demo',") :]
+    assert "examDomains: [{ code: 'D1', strength: 'strong' }]" in entry
+    wo = add_course_to_curriculum(CURRICULUM_TS, "demo", "Onderzoek", "wo")
+    assert "examDomains" not in wo[wo.index("    id: 'demo',") :]
+
+
+def test_readme_row_lands_after_its_vak():
+    md = add_course_to_readme(
+        README_MD,
+        "sites/wo/demo",
+        "Demo | test",
+        "https://wo.coderius.nl/demo/",
+        "Over demo",
+    )
+    lines = md.splitlines()
+    row = "| Demo \\| test | `sites/wo/demo` | https://wo.coderius.nl/demo/ | Over demo. |"
+    assert lines[lines.index(row) - 1].startswith("| Onderzoek | `sites/wo/onderzoek`")
+    with pytest.raises(ValueError, match="staat al"):
+        add_course_to_readme(md, "sites/wo/demo", "Demo", "x", "y")
+    with pytest.raises(ValueError, match="cursustabel"):
+        add_course_to_readme("# Leeg\n", "sites/wo/demo", "Demo", "x", "y")

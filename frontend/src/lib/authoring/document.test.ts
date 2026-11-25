@@ -210,3 +210,17 @@ it('keeps unclosed directives in source instead of guessing their body bounds', 
   const block = parseLesson(':::tip\nFirst\nLast', 'python').blocks[0];
   expect(block.kind).toBe('source');
 });
+
+describe('empty lines from the visual editor', () => {
+  it.each([
+    ['in a list', '* e\n* <br />'],
+    ['between blocks', 'Tekst\n\n<br />\n\n* e'],
+  ])('keeps a bare <br /> %s visual', (_, source) => {
+    const doc = parseLesson(source, 'python');
+    expect(doc.blocks.map((b) => b.kind)).toEqual(['markdown']);
+  });
+  it('keeps a <br> with attributes as source', () => {
+    const doc = parseLesson('<br className="x" />', 'python');
+    expect(doc.blocks.map((b) => b.kind)).toEqual(['source']);
+  });
+});

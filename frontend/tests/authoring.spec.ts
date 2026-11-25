@@ -80,6 +80,30 @@ test('a visual tip survives typing and switching to source', async ({
   await expect(page.locator('.cm-content').first()).toContainText(':::tip');
 });
 
+test('typing a bullet list with empty lines stays visual', async ({
+  page,
+}) => {
+  await mockPortal(page, '# Les\n\nEen zin.\n');
+  await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
+  const editor = page.locator('.milkdown .ProseMirror').first();
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('- e');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Daarna.');
+  await expect(editor).toContainText('Daarna.');
+  await expect(page.getByText('Bron behouden')).toHaveCount(0);
+  await page.getByText(/^(MDX|Broncode)$/).click();
+  const source = page.locator('.cm-content').first();
+  await expect(source).toContainText('Daarna.');
+  await expect(source).not.toContainText('<br');
+});
+
 test('preview retains Python imports and never evaluates lesson expressions', async ({
   page,
 }) => {

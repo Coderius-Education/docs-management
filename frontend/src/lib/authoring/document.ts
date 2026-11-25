@@ -59,7 +59,18 @@ const plainTypes = new Set([
   'tableRow',
   'tableCell',
 ]);
+// Een kale `<br />` is hoe Milkdown een lege regel schrijft; de editor leest
+// hem zelf weer als lege regel.
+function emptyLine(node: LessonNode): boolean {
+  return (
+    (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') &&
+    node.name === 'br' &&
+    !(Array.isArray(node.attributes) && node.attributes.length) &&
+    !node.children?.length
+  );
+}
 function plain(node: LessonNode): boolean {
+  if (emptyLine(node)) return true;
   return (
     plainTypes.has(node.type) &&
     !node.meta &&

@@ -6,6 +6,9 @@ import type { ContentScope } from "./types";
 // A concept is a GitHub branch with an open pull request; publishing merges it.
 // Those words never reach the UI: the `branch` field is an internal handle.
 
+/** A site that is not merged yet lives only on this branch, with its own PR. */
+export const newSiteBranch = (site: string) => `nieuwe-site-${site}`;
+
 export interface Branch {
   name: string;
   sha: string;

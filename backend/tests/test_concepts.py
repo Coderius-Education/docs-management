@@ -47,6 +47,7 @@ def test_concept_branch_is_generated_and_parseable():
     assert branch.startswith("concept/python-")
     assert concept_site(branch) == "python"
     assert concept_site("docs/iets") is None
+    assert concept_site("nieuwe-site-meesterproef") == "meesterproef"
     assert new_concept_branch("python") != new_concept_branch("python")
 
 
@@ -73,6 +74,7 @@ def test_concept_status(args, status):
 @respx.mock
 async def test_create_concept_makes_branch_commit_and_pr(api_client):
     auth = await make_logged_in_user(api_client)
+    respx.get(f"{REPO}/pulls", params={"state": "open"}).mock(return_value=Response(200, json=[]))
     respx.get(f"{REPO}/git/ref/heads/main").mock(
         return_value=Response(200, json={"object": {"sha": "mainsha"}})
     )
@@ -117,6 +119,38 @@ async def test_create_concept_makes_branch_commit_and_pr(api_client):
     assert json.loads(commits.calls[0].request.content)["tree"] == "maintree"
     sent = json.loads(pulls.calls[0].request.content)
     assert sent["draft"] is False and sent["base"] == "main"
+
+
+@respx.mock
+async def test_create_concept_reuses_the_open_pr_of_an_unmerged_site(api_client):
+    auth = await make_logged_in_user(api_client)
+    lookup = respx.get(f"{REPO}/pulls", params={"state": "open"}).mock(
+        return_value=Response(
+            200,
+            json=[
+                _pr(
+                    number=237,
+                    title="Nieuwe site: Meesterproef",
+                    head={"ref": "nieuwe-site-meesterproef", "sha": "sitesha"},
+                )
+            ],
+        )
+    )
+    refs = respx.post(f"{REPO}/git/refs")
+    pulls = respx.post(f"{REPO}/pulls")
+
+    resp = await api_client.post(
+        "/api/concepts",
+        json={"site": "meesterproef", "title": "eerste idee"},
+        headers={"X-CSRF-Token": auth["csrf"]},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["number"] == 237
+    assert body["branch"] == "nieuwe-site-meesterproef"
+    assert body["site"] == "meesterproef"
+    assert lookup.calls[0].request.url.params["head"].endswith(":nieuwe-site-meesterproef")
+    assert not refs.called and not pulls.called
 
 
 async def test_create_concept_requires_title(api_client):

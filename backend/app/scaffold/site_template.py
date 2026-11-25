@@ -384,7 +384,20 @@ def add_subject_themes(curriculum_ts: str, subject: str, theme: str) -> str:
     )
 
 
-def add_course_to_curriculum(curriculum_ts: str, slug: str, theme: str) -> str:
+def _exam_domains(subject: str | None) -> str:
+    """Curriculum.test.ts eist van elke informatica-cursus een sterk raakvlak met
+    het examenprogramma. Programmeren (D1) is een begin; de docent kiest later."""
+    if subject != "informatica":
+        return ""
+    return (
+        "    // Voorlopig, bij het aanmaken gekozen: zet de raakvlakken goed.\n"
+        "    examDomains: [{ code: 'D1', strength: 'strong' }],\n"
+    )
+
+
+def add_course_to_curriculum(
+    curriculum_ts: str, slug: str, theme: str, subject: str | None = None
+) -> str:
     """Een kaart op de homepage. Naam, omschrijving en adres komen uit de registry;
     hier staat alleen wat de registry niet weet. Het thema staat letterlijk in
     projectTypes (themasVan pakt een thema van het eigen vak daaruit op). Niveau,
@@ -404,6 +417,7 @@ def add_course_to_curriculum(curriculum_ts: str, slug: str, theme: str) -> str:
         "      vwo: 1,\n"
         "      havo: 1,\n"
         "    },\n"
+        f"{_exam_domains(subject)}"
         "  },"
     )
     return _append_to_js_array(
@@ -414,3 +428,27 @@ def add_course_to_curriculum(curriculum_ts: str, slug: str, theme: str) -> str:
         entry,
         CURRICULUM_TS,
     )
+
+
+README_MD = "README.md"
+_README_ROW = re.compile(r"^\| .+ \| `(sites/[^`]+)` \|.*$", re.M)
+
+
+def _md_cell(value: str) -> str:
+    return value.replace("|", "\\|").replace("\n", " ").strip()
+
+
+def add_course_to_readme(readme: str, site_dir: str, label: str, url: str, description: str) -> str:
+    """Een rij in de cursustabel van de README (readme.test.ts legt die naast de
+    registry): na de laatste cursus van hetzelfde vak, anders achteraan."""
+    rows = list(_README_ROW.finditer(readme))
+    if not rows:
+        raise ValueError(f"Kon de cursustabel niet vinden in {README_MD}")
+    if any(row.group(1) == site_dir for row in rows):
+        raise ValueError(f"Cursus '{site_dir}' staat al in {README_MD}")
+    vak = site_dir.rsplit("/", 1)[0] + "/"
+    same_vak = [row for row in rows if row.group(1).startswith(vak)]
+    after = (same_vak or rows)[-1].end()
+    sentence = _md_cell(description).rstrip(".") + "."
+    row = f"| {_md_cell(label)} | `{site_dir}` | {url} | {sentence} |"
+    return readme[:after] + "\n" + row + readme[after:]

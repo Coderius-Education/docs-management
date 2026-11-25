@@ -24,7 +24,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { useConcepts } from '../api/git';
+import { newSiteBranch, useConcepts } from '../api/git';
 import { usePage, usePreviews, useSites, useTree } from '../api/hooks';
 import { contentScope, scopedKey, siteHost } from '../api/types';
 import { categoryContent, friendlyName } from '../lib/authoring/folders';
@@ -51,6 +51,13 @@ export function SiteBrowser() {
   }, [searchParams]);
   const { data: sites } = useSites();
   const { data: concepts } = useConcepts('open', false);
+  const unmerged = concepts?.some((c) => c.branch === newSiteBranch(site));
+  useEffect(() => {
+    if (!unmerged || searchParams.has('ref')) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('ref', newSiteBranch(site));
+    setSearchParams(next, { replace: true });
+  }, [unmerged, site, searchParams, setSearchParams]);
   const versionOptions = useMemo(() => {
     const own = (concepts ?? [])
       .filter((c) => c.site === site || c.branch === ref)
