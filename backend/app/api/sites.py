@@ -1,7 +1,7 @@
 """Sites- en content-endpoints: lijst, boom, pagina lezen/schrijven, aanmaken."""
 
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
@@ -9,7 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import CurrentUser, require_csrf, user_github_token
-from app.authoring.content import validate_content
 from app.authoring.effective import read_effective_settings
 from app.authoring.homepage import read_homepage, save_homepage
 from app.authoring.settings import capabilities, read_settings, save_settings
@@ -30,11 +29,12 @@ from app.github.contents import (
     get_file_text,
     get_tree,
     read_page,
-    safe_page_path,
+    safe_relative_path,
     write_page,
 )
 from app.github.merge import hunks, merge_text
 from app.github.pulls import create_branch, create_pr, new_site_branch
+from app.links.inbound import inbound_links, site_url
 from app.scaffold.site_template import (
     CURRICULUM_TS,
     HUISSTIJL_JS,
@@ -62,10 +62,6 @@ async def valid_site(
     if found is None:
         raise HTTPException(status_code=404, detail="Onbekende site")
     return found
-
-
-def _site_url(site: Site) -> str:
-    return f"https://{site.domain}/{site.path}/" if site.path else f"https://{site.domain}/"
 
 
 async def _sync_unpublished_sites(db: AsyncSession, client: GitHubClient) -> None:
@@ -109,7 +105,7 @@ async def list_sites(
             "display_name": s.display_name,
             "subject": s.subject,
             "path": s.path,
-            "url": _site_url(s),
+            "url": site_url(s),
         }
         for s in sites
     ]
@@ -393,6 +389,19 @@ async def site_tree(
     return await get_tree(client, site_obj.slug, ref, scope)
 
 
+@router.get("/{site}/inbound-links")
+async def site_inbound_links(
+    user: CurrentUser,
+    site_obj: Annotated[Site, Depends(valid_site)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    path: str,
+    kind: Literal["page", "folder"] = "page",
+    scope: Literal["docs", "pages"] = "docs",
+) -> dict:
+    safe_relative_path(path)
+    return await inbound_links(db, site_obj, scope, kind, path)
+
+
 @router.get("/{site}/page")
 async def site_page(
     user: CurrentUser,
@@ -415,16 +424,6 @@ class PageWrite(BaseModel):
     # De tekst die de editor laadde. Bij een 409 (iemand anders sloeg intussen
     # hetzelfde bestand op) voegt de server dan zelf samen.
     base_text: str | None = None
-
-
-class PageRename(BaseModel):
-    scope: ContentScope = "docs"
-    expected_head: str | None = None
-    old_path: str
-    new_path: str
-    branch: str
-    content: str  # huidige inhoud (gaat mee naar het nieuwe pad)
-    message: str
 
 
 @router.put("/{site}/page", dependencies=[Depends(require_csrf)])
@@ -483,29 +482,6 @@ async def _merge_and_save(client: GitHubClient, site: str, payload: "PageWrite")
         payload.scope,
     )
     return {**result, "merged": True, "content": merged}
-
-
-@router.post("/{site}/page/rename", dependencies=[Depends(require_csrf)])
-async def rename_page(
-    payload: PageRename,
-    user: CurrentUser,
-    site_obj: Annotated[Site, Depends(valid_site)],
-) -> dict:
-    if payload.branch == "main":
-        raise HTTPException(status_code=400, detail="Rechtstreeks naar main schrijven mag niet")
-    old_full = safe_page_path(site_obj.slug, payload.old_path, payload.scope)
-    new_full = safe_page_path(site_obj.slug, payload.new_path, payload.scope)
-    validate_content(payload.scope, payload.new_path, payload.content)
-    client = GitHubClient(user_github_token(user))
-    sha = await multi_file_commit(
-        client,
-        payload.branch,
-        payload.message,
-        add={new_full: payload.content.encode("utf-8")},
-        delete=[old_full],
-        expected_head=payload.expected_head,
-    )
-    return {"commit_sha": sha}
 
 
 @router.post("/{site}/assets", dependencies=[Depends(require_csrf)])

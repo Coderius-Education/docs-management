@@ -37,6 +37,7 @@ import { useFocusMode } from '../lib/focusMode';
 import { SiteLinkProvider } from '../components/editor/SiteLinkPicker';
 import { RawEditor } from '../components/editor/RawEditor';
 import { SaveModal, type SavedPage } from '../components/SaveModal';
+import { FileMeldingen } from '../components/CiMeldingen';
 import { joinFrontmatter, splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
 import {
@@ -439,6 +440,7 @@ function EditorSession({
           focus={focus}
           onToggleFocus={toggleFocus}
         />
+        <FileMeldingen site={site} scope={scope} path={path} branch={baseline.branch} />
         {invalid && (
           <Alert color="orange">
             <Group justify="space-between" gap="xs">

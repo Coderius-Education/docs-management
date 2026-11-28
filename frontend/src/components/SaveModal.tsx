@@ -14,7 +14,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { createTwoFilesPatch } from 'diff';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   type Concept,
@@ -63,6 +63,10 @@ export function SaveModal({
   title = 'Lesmateriaal opslaan',
   summary = 'Je wijziging komt in een concept. Publiceren doe je later, na de controle.',
   continueLabel = 'Verder bewerken',
+  overview,
+  warning,
+  submitLabel = 'Concept opslaan',
+  submitColor,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -86,6 +90,12 @@ export function SaveModal({
   title?: string;
   summary?: string;
   continueLabel?: string;
+  /** Replaces the diff, for changes that are not a text edit (delete, move). */
+  overview?: ReactNode;
+  /** Shown under the overview, before the concept is chosen. */
+  warning?: ReactNode;
+  submitLabel?: string;
+  submitColor?: string;
 }) {
   const navigate = useNavigate();
   const { data: concepts } = useConcepts('open', false);
@@ -336,7 +346,7 @@ export function SaveModal({
           </>
         ) : (
           <>
-            {diff.patch ? (
+            {overview ?? (diff.patch ? (
               <Paper withBorder>
                 <UnstyledButton
                   onClick={toggleDiff}
@@ -368,7 +378,8 @@ export function SaveModal({
               <Text size="sm" c="dimmed">
                 Geen wijzigingen
               </Text>
-            )}
+            ))}
+            {warning}
             <Text size="sm">{summary}</Text>
             <Select
               label="Concept"
@@ -401,8 +412,8 @@ export function SaveModal({
               <Button variant="default" onClick={onClose} disabled={busy}>
                 Annuleren
               </Button>
-              <Button onClick={save} loading={busy} disabled={!ready}>
-                Concept opslaan
+              <Button onClick={save} loading={busy} disabled={!ready} color={submitColor}>
+                {submitLabel}
               </Button>
             </Group>
           </>

@@ -1,9 +1,65 @@
-import { ActionIcon, Box, NavLink } from '@mantine/core';
-import { IconFileText, IconFolder, IconSettings } from '@tabler/icons-react';
+import { ActionIcon, Box, Menu, NavLink } from '@mantine/core';
+import {
+  IconArrowsMove,
+  IconDots,
+  IconFileText,
+  IconFolder,
+  IconSettings,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useMemo } from 'react';
 
 import type { TreeItem } from '../api/types';
+import type { FileAction } from './FileActionModal';
 import { friendlyName } from '../lib/authoring/folders';
+
+type OnAction = (action: FileAction) => void;
+
+function ActionsMenu({
+  node,
+  onAction,
+  canMove,
+  right,
+}: {
+  node: TreeNode;
+  onAction: OnAction;
+  canMove: boolean;
+  right: number;
+}) {
+  const target = { kind: node.isFile ? 'page' : 'folder', path: node.path } as const;
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target>
+        <ActionIcon
+          pos="absolute"
+          top={5}
+          right={right}
+          variant="subtle"
+          aria-label={`Acties ${friendlyName(node.name)}`}
+        >
+          <IconDots size={15} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {canMove && (
+          <Menu.Item
+            leftSection={<IconArrowsMove size={14} />}
+            onClick={() => onAction({ type: 'move', target })}
+          >
+            Hernoemen of verplaatsen
+          </Menu.Item>
+        )}
+        <Menu.Item
+          color="red"
+          leftSection={<IconTrash size={14} />}
+          onClick={() => onAction({ type: 'delete', target })}
+        >
+          Verwijderen
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
 
 interface TreeNode {
   name: string;
@@ -41,6 +97,7 @@ function TreeNodeView({
   selectedFolder,
   onFolderSelect,
   onFolderSettings,
+  onAction,
 }: {
   node: TreeNode;
   selected: string | null;
@@ -49,6 +106,7 @@ function TreeNodeView({
   selectedFolder?: string;
   onFolderSelect?: (path: string) => void;
   onFolderSettings?: (path: string) => void;
+  onAction?: OnAction;
 }) {
   if (node.isFile) {
     const isDoc = metadata
@@ -56,17 +114,24 @@ function TreeNodeView({
       : /\.(md|mdx)$/.test(node.name);
     if (!isDoc) return null;
     return (
-      <NavLink
-        component="button"
-        type="button"
-        label={metadata ? node.name : friendlyName(node.name)}
-        title={node.path}
-        leftSection={<IconFileText size={14} />}
-        active={selected === node.path}
-        onClick={() => onSelect(node.path)}
-      />
+      <Box pos="relative">
+        <NavLink
+          component="button"
+          type="button"
+          label={metadata ? node.name : friendlyName(node.name)}
+          title={node.path}
+          leftSection={<IconFileText size={14} />}
+          active={selected === node.path}
+          onClick={() => onSelect(node.path)}
+          styles={{ label: { paddingRight: onAction ? 26 : 0 } }}
+        />
+        {onAction && (
+          <ActionsMenu node={node} onAction={onAction} canMove={!metadata} right={4} />
+        )}
+      </Box>
     );
   }
+  const folderActions = metadata ? undefined : onAction;
   return (
     <Box pos="relative">
       <NavLink
@@ -80,7 +145,11 @@ function TreeNodeView({
         active={selectedFolder === node.path}
         onClick={() => onFolderSelect?.(node.path)}
         defaultOpened
-        styles={{ label: { paddingRight: onFolderSettings ? 26 : 0 } }}
+        styles={{
+          label: {
+            paddingRight: (onFolderSettings ? 26 : 0) + (folderActions ? 26 : 0),
+          },
+        }}
       >
         {node.children.map((child) => (
           <TreeNodeView
@@ -92,9 +161,18 @@ function TreeNodeView({
             selectedFolder={selectedFolder}
             onFolderSelect={onFolderSelect}
             onFolderSettings={onFolderSettings}
+            onAction={onAction}
           />
         ))}
       </NavLink>
+      {folderActions && (
+        <ActionsMenu
+          node={node}
+          onAction={folderActions}
+          canMove
+          right={onFolderSettings ? 54 : 28}
+        />
+      )}
       {onFolderSettings && (
         <ActionIcon
           pos="absolute"
@@ -119,6 +197,7 @@ export function PageTree({
   selectedFolder,
   onFolderSelect,
   onFolderSettings,
+  onAction,
 }: {
   items: TreeItem[];
   selected: string | null;
@@ -127,6 +206,7 @@ export function PageTree({
   selectedFolder?: string;
   onFolderSelect?: (path: string) => void;
   onFolderSettings?: (path: string) => void;
+  onAction?: OnAction;
 }) {
   const tree = useMemo(() => buildTree(items), [items]);
   return (
@@ -141,6 +221,7 @@ export function PageTree({
           selectedFolder={selectedFolder}
           onFolderSelect={onFolderSelect}
           onFolderSettings={onFolderSettings}
+          onAction={onAction}
         />
       ))}
     </>

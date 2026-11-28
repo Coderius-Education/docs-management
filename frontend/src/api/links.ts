@@ -43,3 +43,34 @@ export function useLinkIndex(enabled = true) {
     enabled,
   });
 }
+
+export interface InboundLink {
+  site: string;
+  label: string;
+  /** Route van de pagina met de link, binnen zijn site. */
+  path: string;
+  title: string;
+  /** De bron ligt zelf in de map die verplaatst of verwijderd wordt. */
+  inside: boolean;
+}
+
+export type InboundLinks =
+  | { checked: true; stale: boolean; links: InboundLink[] }
+  | { checked: false; reason: 'geen_build' | 'niet_gepubliceerd'; links: [] };
+
+/** Gepubliceerde pagina's die naar een les of map linken. */
+export function useInboundLinks(
+  site: string,
+  target: { kind: 'page' | 'folder'; path: string } | null,
+  scope: 'docs' | 'pages',
+) {
+  return useQuery({
+    queryKey: ['inbound-links', site, scope, target?.kind, target?.path],
+    queryFn: () =>
+      api<InboundLinks>(`/api/sites/${site}/inbound-links`, {
+        params: { scope, kind: target!.kind, path: target!.path },
+      }),
+    enabled: target !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+}

@@ -30,6 +30,7 @@ import { contentScope, scopedKey, siteHost } from '../api/types';
 import { categoryContent, friendlyName } from '../lib/authoring/folders';
 import { splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
+import { type FileAction, FileActionModal } from '../components/FileActionModal';
 import { NewFolderModal } from '../components/NewFolderModal';
 import { NewMetadataModal } from '../components/NewMetadataModal';
 import { NewPageModal } from '../components/NewPageModal';
@@ -43,6 +44,7 @@ export function SiteBrowser() {
   const [newPageOpen, setNewPageOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [fileAction, setFileAction] = useState<FileAction | null>(null);
 
   const scope = contentScope(searchParams.get('scope'));
   const selectedPath = searchParams.get('path');
@@ -203,6 +205,27 @@ export function SiteBrowser() {
         }}
       />
 
+      <FileActionModal
+        action={fileAction}
+        onClose={() => setFileAction(null)}
+        site={site}
+        branch={ref}
+        scope={scope}
+        tree={tree ?? []}
+        onDone={({ branch, path }) => {
+          setRef(branch);
+          const target = fileAction?.target;
+          const untouched = (p: string | null) =>
+            !!p && !!target && p !== target.path && !p.startsWith(`${target.path}/`);
+          const next: Record<string, string> = { ref: branch, scope };
+          if (path && target?.kind === 'page') next.path = path;
+          else if (path) next.folder = path;
+          else if (untouched(selectedPath)) next.path = selectedPath!;
+          else if (untouched(selectedFolder)) next.folder = selectedFolder;
+          setSearchParams(next);
+        }}
+      />
+
       {scope === 'metadata' ? (
         <NewMetadataModal
           opened={newPageOpen}
@@ -287,6 +310,11 @@ export function SiteBrowser() {
                   metadata={scope === 'metadata'}
                   selectedFolder={selectedFolder}
                   onFolderSelect={selectFolder}
+                  onAction={
+                    !treeError && tree && scope !== 'homepage'
+                      ? setFileAction
+                      : undefined
+                  }
                   onFolderSettings={
                     scope === 'docs' &&
                     !metadataLoading &&

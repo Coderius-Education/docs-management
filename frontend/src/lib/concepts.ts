@@ -1,4 +1,5 @@
 import type {
+  CiMelding,
   ConceptStatus,
   ConflictChoice,
   ConflictSegment,
@@ -88,5 +89,25 @@ export function conceptFileStatus(status: string): string {
       modified: 'gewijzigd',
       renamed: 'verplaatst',
     }[status] ?? status
+  );
+}
+
+export function sortMeldingen(meldingen: CiMelding[]): CiMelding[] {
+  return [
+    ...meldingen.filter((m) => m.level === 'error'),
+    ...meldingen.filter((m) => m.level !== 'error'),
+  ];
+}
+
+export function meldingenVoor(
+  meldingen: CiMelding[],
+  site: string,
+  scope: string,
+  path: string,
+): CiMelding[] {
+  return sortMeldingen(
+    meldingen.filter(
+      (m) => m.file?.site === site && m.file.scope === scope && m.file.path === path,
+    ),
   );
 }

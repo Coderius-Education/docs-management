@@ -157,6 +157,30 @@ export function useSavePage(site: string) {
   });
 }
 
+export type FileOperation =
+  | { endpoint: "page/delete" | "folder/delete"; path: string }
+  | { endpoint: "page/rename"; old_path: string; new_path: string }
+  | { endpoint: "folder/rename"; old_path: string; new_path: string; label: string };
+
+export function useFileOperation(site: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      endpoint,
+      ...body
+    }: FileOperation & { scope: ContentScope; branch: string; message: string }) =>
+      api<{ commit_sha: string }>(`/api/sites/${site}/${endpoint}`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tree", site] });
+      qc.invalidateQueries({ queryKey: ["page", site] });
+      qc.invalidateQueries({ queryKey: ["concepts"] });
+    },
+  });
+}
+
 export function uploadImage(
   site: string,
   branch: string,
@@ -203,6 +227,30 @@ export function useConcept(number: number) {
     queryKey: ["concept", number],
     queryFn: () => api<ConceptDetail>(`/api/concepts/${number}`),
     refetchInterval: 30_000, // controle en voorbeelden veranderen terwijl je kijkt
+  });
+}
+
+export interface CiMelding {
+  check: string;
+  level: "error" | "warning";
+  title: string;
+  message: string;
+  file: { site: string; scope: ContentScope; path: string } | null;
+  line: number | null;
+  /** Route van de gebouwde pagina, als de melding uit het build-log komt. */
+  page: string | null;
+}
+
+/** Meldingen van de controle; opnieuw zodra er een nieuwe versie is. */
+export function useConceptMeldingen(number: number | undefined, headSha: string | undefined) {
+  return useQuery({
+    queryKey: ["concept", number, "meldingen", headSha],
+    queryFn: () =>
+      api<{ head_sha: string; meldingen: CiMelding[] }>(
+        `/api/concepts/${number}/meldingen`,
+      ),
+    enabled: !!number && !!headSha,
+    staleTime: 60_000,
   });
 }
 

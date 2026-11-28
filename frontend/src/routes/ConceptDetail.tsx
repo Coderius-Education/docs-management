@@ -5,6 +5,7 @@ import {
   Card,
   Group,
   Loader,
+  Modal,
   Stack,
   Table,
   Tabs,
@@ -27,6 +28,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { ApiError } from '../api/client';
+import { CiMeldingen } from '../components/CiMeldingen';
 import {
   type ConceptActivityEvent,
   type ConceptDetail as ConceptData,
@@ -99,6 +101,7 @@ export function ConceptDetail() {
   const { data: activity } = useConceptActivity(conceptNumber);
   const publish = usePublishConcept(conceptNumber);
   const discard = useDiscardConcept(conceptNumber);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const update = useUpdateConcept(conceptNumber);
   const resolve = useResolveConflicts(conceptNumber);
   const [conflicts, setConflicts] = useState<Conflicts | null>(null);
@@ -187,6 +190,43 @@ export function ConceptDetail() {
 
   return (
     <Stack>
+      <Modal
+        opened={discardOpen}
+        onClose={() => {
+          if (!discard.isPending) setDiscardOpen(false);
+        }}
+        title="Concept verwerpen?"
+      >
+        <Stack>
+          <Text size="sm">
+            Alle wijzigingen in ‘{concept.title}’ verdwijnen. De gepubliceerde
+            versie blijft zoals hij is. Dit kun je hier niet ongedaan maken.
+          </Text>
+          {discard.error && (
+            <Text size="sm" c="red">
+              Verwerpen lukte niet: {String(discard.error)}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => setDiscardOpen(false)}
+              disabled={discard.isPending}
+            >
+              Annuleren
+            </Button>
+            <Button
+              color="red"
+              loading={discard.isPending}
+              onClick={() =>
+                discard.mutate(undefined, { onSuccess: () => setDiscardOpen(false) })
+              }
+            >
+              Verwerpen
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       <Group justify="space-between" align="flex-start">
         <div>
           <Title order={3}>{concept.title}</Title>
@@ -205,8 +245,7 @@ export function ConceptDetail() {
               <Button
                 variant="default"
                 leftSection={<IconX size={14} />}
-                onClick={() => discard.mutate()}
-                loading={discard.isPending}
+                onClick={() => setDiscardOpen(true)}
               >
                 Verwerpen
               </Button>
@@ -350,6 +389,12 @@ function Overview({
             ))}
           </Table.Tbody>
         </Table>
+        <CiMeldingen
+          number={concept.number}
+          headSha={concept.head_sha}
+          branch={concept.branch}
+          enabled={concept.checks.some((check) => check.status === 'completed')}
+        />
       </Card>
 
       <Card withBorder>

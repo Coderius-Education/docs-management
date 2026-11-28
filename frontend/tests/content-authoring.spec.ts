@@ -511,3 +511,43 @@ test('Link naar pagina wraps the selection in a site: link to a page and heading
     'Herhaal eerst [lussen](site:python/docs/herhalen#de-for-lus) hier.',
   );
 });
+
+test('the editor shows what the concept check found in the open lesson', async ({ page }) => {
+  await mockContent(page, '---\ntitle: Les\n---\n\nEen lusje.');
+  await page.route(
+    (url) => url.pathname === '/api/concepts/7/meldingen',
+    (route) =>
+      route.fulfill({
+        json: {
+          head_sha: 'head',
+          meldingen: [
+            {
+              check: 'tekst',
+              level: 'warning',
+              title: 'spelling',
+              message: "Onbekend woord: 'lusje'",
+              file: { site: 'python', scope: 'docs', path: 'les.mdx' },
+              line: 5,
+              page: null,
+            },
+            {
+              check: 'tekst',
+              level: 'warning',
+              title: 'spelling',
+              message: 'Hoort bij een andere les',
+              file: { site: 'python', scope: 'docs', path: 'ander.mdx' },
+              line: 2,
+              page: null,
+            },
+          ],
+        },
+      }),
+  );
+  await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
+  const banner = page.getByRole('alert').filter({ hasText: 'De controle van het concept meldt 1 punt' });
+  await expect(banner).toContainText("spelling: Onbekend woord: 'lusje'");
+  await expect(banner).toContainText('regel 5');
+  await expect(banner).not.toContainText('andere les');
+  await banner.getByRole('link', { name: 'Naar het concept' }).click();
+  await expect(page).toHaveURL(/\/concepten\/7$/);
+});

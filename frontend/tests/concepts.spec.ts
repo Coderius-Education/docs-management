@@ -37,7 +37,10 @@ function detail(overrides: Record<string, unknown> = {}) {
 
 /** Concept pages: the detail can be swapped while the test runs. */
 async function mockConceptApi(page: Page) {
-  const state = { detail: detail() as Record<string, unknown> };
+  const state = {
+    detail: detail() as Record<string, unknown>,
+    meldingen: { head_sha: 'head', meldingen: [] } as Record<string, unknown>,
+  };
   const calls: { path: string; body: unknown }[] = [];
   let updateResult: unknown = { status: 'actueel' };
   await page.route(
@@ -61,6 +64,7 @@ async function mockConceptApi(page: Page) {
           },
         ];
       if (path === '/api/concepts/9') json = state.detail;
+      if (path === '/api/concepts/9/meldingen') json = state.meldingen;
       if (path === '/api/concepts/9/publiceren') json = { merged: true, sha: 'squash' };
       if (path === '/api/concepts/9/bijwerken') json = updateResult;
       if (path === '/api/concepts/9/conflicten') json = { status: 'bijgewerkt', sha: 'merge' };
@@ -249,4 +253,82 @@ test('a save that collides with another save opens the block chooser', async ({ 
   await page.getByRole('button', { name: 'Verder bewerken', exact: true }).click();
   // The editor now shows the merged text, so nothing is left unsaved.
   await expect(page.getByText('Opgeslagen', { exact: true })).toBeVisible();
+});
+
+test('verwerpen asks before it discards the concept', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  await page.goto('/concepten/9');
+  await page.getByRole('button', { name: 'Verwerpen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Concept verwerpen?' });
+  await expect(dialog).toContainText('Uitleg over lussen');
+  await dialog.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(dialog).toBeHidden();
+  expect(api.calls.map((c) => c.path)).not.toContain('/api/concepts/9/verwerpen');
+
+  await page.getByRole('button', { name: 'Verwerpen', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Concept verwerpen?' })
+    .getByRole('button', { name: 'Verwerpen' })
+    .click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(api.calls.map((c) => c.path)).toContain('/api/concepts/9/verwerpen');
+});
+
+const MELDINGEN = {
+  head_sha: 'head',
+  meldingen: [
+    {
+      check: 'tekst',
+      level: 'warning',
+      title: 'spelling',
+      message: "Onbekend woord: 'lusje'",
+      file: { site: 'python', scope: 'docs', path: 'lussen.md' },
+      line: 4,
+      page: null,
+    },
+    {
+      check: 'build (python)',
+      level: 'error',
+      title: 'Kapotte link',
+      message: 'Op /python/docs/intro staat een link naar /python/docs/weg, maar die pagina bestaat niet.',
+      file: null,
+      line: null,
+      page: '/python/docs/intro',
+    },
+  ],
+};
+
+test('a failed check explains what to fix and links to the lesson', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  api.state.detail = detail({
+    status: 'aandacht',
+    publish_blocked: 'De controle vond problemen',
+    checks: [
+      { id: 1, name: 'build (python)', status: 'completed', conclusion: 'failure' },
+      { id: 2, name: 'tekst', status: 'completed', conclusion: 'success' },
+    ],
+  });
+  api.state.meldingen = MELDINGEN;
+  await page.goto('/concepten/9');
+  const meldingen = page.getByLabel('Meldingen van de controle');
+  await expect(meldingen).toContainText('1 probleem houdt publiceren tegen');
+  await expect(meldingen).toContainText('Kapotte link: Op /python/docs/intro');
+  await expect(meldingen).toContainText('Cursus python bouwen');
+  await expect(meldingen).toContainText('1 waarschuwing');
+  await meldingen.getByRole('link', { name: 'lussen.md' }).click();
+  await expect(page).toHaveURL(/\/sites\/python\/edit\?path=lussen.md&ref=concept%2Fpython-k3j4&scope=docs/);
+});
+
+test('without completed checks no messages are fetched', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  api.state.detail = detail({
+    checks: [{ id: 1, name: 'build', status: 'in_progress', conclusion: null }],
+  });
+  const fetched: string[] = [];
+  page.on('request', (request) => fetched.push(new URL(request.url()).pathname));
+  await page.goto('/concepten/9');
+  await expect(page.getByText('Eindcontrole')).toBeVisible();
+  await expect(page.getByLabel('Meldingen van de controle')).toHaveCount(0);
+  expect(fetched).toContain('/api/concepts/9');
+  expect(fetched).not.toContain('/api/concepts/9/meldingen');
 });

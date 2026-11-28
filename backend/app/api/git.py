@@ -21,6 +21,7 @@ from app.db.models import Build, BuildStatus, PrCache, Site, utcnow
 from app.db.session import get_db
 from app.github import merge, pulls
 from app.github.client import GitHubClient, repo_path
+from app.github.meldingen import concept_meldingen
 
 router = APIRouter(tags=["git"], dependencies=[Depends(require_csrf)])
 read_router = APIRouter(tags=["git"])
@@ -139,6 +140,11 @@ async def get_concept(
         link for site_slug in expected for link in pulls.preview_links(slug, site_slug)
     ]
     return pr
+
+
+@read_router.get("/concepts/{number}/meldingen")
+async def get_concept_meldingen(number: int, user: CurrentUser) -> dict:
+    return await concept_meldingen(_client(user), number)
 
 
 @read_router.get("/concepts/{number}/files")

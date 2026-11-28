@@ -170,8 +170,8 @@ def _build_map(site: Site, build: Build) -> Path | None:
     return root if (root / "index.html").is_file() else None
 
 
-async def site_index(db: AsyncSession, site: Site) -> dict | None:
-    """Index van de nieuwste leesbare main-build; `stale` als dat niet de nieuwste is."""
+async def nieuwste_main_build(db: AsyncSession, site: Site) -> tuple[Build, Path, bool] | None:
+    """De nieuwste leesbare main-build met zijn map; `stale` als dat niet de nieuwste is."""
     builds = await db.scalars(
         select(Build)
         .where(
@@ -184,23 +184,31 @@ async def site_index(db: AsyncSession, site: Site) -> dict | None:
     )
     for positie, build in enumerate(builds):
         root = _build_map(site, build)
-        if root is None:
-            continue
-        paginas = _cache.get(build.id)
-        if paginas is None:
-            paginas = await asyncio.to_thread(indexeer, root)
-            _cache[build.id] = paginas
-            while len(_cache) > MAX_CACHE:
-                _cache.popitem(last=False)
-        else:
-            _cache.move_to_end(build.id)
-        return {
-            "site": site.slug,
-            "label": site.display_name,
-            "subject": site.subject,
-            "build_id": build.id,
-            "built_at": build.created_at.isoformat() if build.created_at else None,
-            "stale": positie > 0,
-            "pages": paginas,
-        }
+        if root is not None:
+            return build, root, positie > 0
     return None
+
+
+async def site_index(db: AsyncSession, site: Site) -> dict | None:
+    """Index van de nieuwste leesbare main-build; `stale` als dat niet de nieuwste is."""
+    gevonden = await nieuwste_main_build(db, site)
+    if gevonden is None:
+        return None
+    build, root, stale = gevonden
+    paginas = _cache.get(build.id)
+    if paginas is None:
+        paginas = await asyncio.to_thread(indexeer, root)
+        _cache[build.id] = paginas
+        while len(_cache) > MAX_CACHE:
+            _cache.popitem(last=False)
+    else:
+        _cache.move_to_end(build.id)
+    return {
+        "site": site.slug,
+        "label": site.display_name,
+        "subject": site.subject,
+        "build_id": build.id,
+        "built_at": build.created_at.isoformat() if build.created_at else None,
+        "stale": stale,
+        "pages": paginas,
+    }
