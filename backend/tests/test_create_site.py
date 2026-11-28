@@ -56,10 +56,13 @@ def _mock_repo_write(
         branch_ref.mock(return_value=Response(200, json=ref))
     else:
         branch_ref.mock(side_effect=[Response(404, json={})] + [Response(200, json=ref)] * 5)
-    respx.get(f"{base}/pulls").mock(
+    respx.get(f"{base}/pulls", params={"state": "open"}).mock(
         return_value=Response(
             200, json=[{"number": pr_number, "html_url": pr_url}] if open_pr else []
         )
+    )
+    respx.get(f"{base}/pulls", params={"state": "all"}).mock(
+        return_value=Response(200, json=[{"number": pr_number, "state": "open"}])
     )
     respx.get(f"{base}/git/commits/base").mock(
         return_value=Response(200, json={"tree": {"sha": "basetree"}})
@@ -351,3 +354,51 @@ def test_readme_row_lands_after_its_vak():
         add_course_to_readme(md, "sites/wo/demo", "Demo", "x", "y")
     with pytest.raises(ValueError, match="cursustabel"):
         add_course_to_readme("# Leeg\n", "sites/wo/demo", "Demo", "x", "y")
+
+
+async def _listed(api_client) -> list[str]:
+    return [s["slug"] for s in (await api_client.get("/api/sites")).json()]
+
+
+@respx.mock
+async def test_closed_new_site_pr_hides_the_site_and_reopening_brings_it_back(api_client):
+    auth = await make_logged_in_user(api_client)
+    _mock_repo_write(REPO, 1, "https://github.com/Coderius-Education/docs/pull/1")
+    _mock_sources()
+    resp = await api_client.post(
+        "/api/sites", json=_payload(), headers={"X-CSRF-Token": auth["csrf"]}
+    )
+    assert resp.status_code == 200, resp.text
+
+    state = respx.get(f"{REPO}/pulls", params={"state": "all"})
+    state.mock(return_value=Response(200, json=[{"state": "closed", "merged_at": None}]))
+    assert "demo" not in await _listed(api_client)
+    assert (await api_client.get("/api/sites/demo/tree")).status_code == 404
+
+    state.mock(return_value=Response(200, json=[{"state": "open"}]))
+    assert "demo" in await _listed(api_client)
+
+    # Gemerged maar het register nog niet binnen: de site blijft.
+    state.mock(return_value=Response(200, json=[{"state": "closed", "merged_at": "2026-11-26"}]))
+    assert "demo" in await _listed(api_client)
+
+
+@respx.mock
+async def test_a_closed_new_site_can_be_created_again(api_client):
+    auth = await make_logged_in_user(api_client)
+    _mock_repo_write(REPO, 1, "https://github.com/Coderius-Education/docs/pull/1")
+    _mock_sources()
+    headers = {"X-CSRF-Token": auth["csrf"]}
+    assert (
+        await api_client.post("/api/sites", json=_payload(), headers=headers)
+    ).status_code == 200
+    assert (
+        await api_client.post("/api/sites", json=_payload(), headers=headers)
+    ).status_code == 409
+
+    respx.get(f"{REPO}/pulls", params={"state": "all"}).mock(
+        return_value=Response(200, json=[{"state": "closed", "merged_at": None}])
+    )
+    assert "demo" not in await _listed(api_client)
+    resp = await api_client.post("/api/sites", json=_payload(), headers=headers)
+    assert resp.status_code == 200, resp.text

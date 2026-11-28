@@ -68,11 +68,39 @@ def _site_url(site: Site) -> str:
     return f"https://{site.domain}/{site.path}/" if site.path else f"https://{site.domain}/"
 
 
+async def _sync_unpublished_sites(db: AsyncSession, client: GitHubClient) -> None:
+    """Een site die nog niet in het register staat, bestaat alleen op zijn branch
+    `nieuwe-site-<slug>`. Is die PR gesloten zonder publiceren, dan verdwijnt de
+    site uit het beheer (anders start een concept vanaf main zonder de site);
+    wordt hij heropend, dan komt de site terug."""
+    registry = get_registry().sites
+    renamed = {old["slug"] for entry in registry.values() for old in entry.get("renamed_from", [])}
+    org = get_settings().github_org
+    changed = False
+    for site in (await db.scalars(select(Site))).all():
+        if site.slug in registry or site.slug in renamed:
+            continue
+        try:
+            prs = await client.get(
+                repo_path("/pulls"),
+                params={"head": f"{org}:{new_site_branch(site.slug)}", "state": "all"},
+            )
+        except HTTPException:
+            continue
+        alive = any(pr["state"] == "open" or pr.get("merged_at") for pr in prs)
+        if site.enabled != alive:
+            site.enabled = alive
+            changed = True
+    if changed:
+        await db.commit()
+
+
 @router.get("")
 async def list_sites(
     user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[dict]:
+    await _sync_unpublished_sites(db, GitHubClient(user_github_token(user)))
     sites = (await db.scalars(select(Site).where(Site.enabled).order_by(Site.slug))).all()
     return [
         {
@@ -214,6 +242,17 @@ async def create_site(
         subject_domain = subjects[subject]["domain"]
 
     existing = (await db.scalars(select(Site))).all()
+    # Een rij van een eerder voorstel dat zonder publiceren is gesloten, mag
+    # opnieuw: die site bestaat nergens anders dan in deze tabel.
+    abandoned = next(
+        (
+            s
+            for s in existing
+            if s.slug == slug and not s.enabled and slug not in get_registry().sites
+        ),
+        None,
+    )
+    existing = [s for s in existing if s is not abandoned]
     if any(s.slug == slug for s in existing):
         raise HTTPException(status_code=409, detail=f"Site '{slug}' bestaat al")
     if any(s.subject == subject and s.path == path for s in existing):
@@ -269,6 +308,9 @@ async def create_site(
     )
 
     # 2) DB-rij zodat de site meteen zichtbaar/bewerkbaar is in de UI.
+    if abandoned is not None:
+        await db.delete(abandoned)
+        await db.flush()
     db.add(
         Site(
             slug=slug,
