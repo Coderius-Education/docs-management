@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Coderius Docs Delivery", lifespan=lifespan, docs_url=None)
 
-    @app.get("/_cdx/health")
+    @app.api_route("/_cdx/health", methods=["GET", "HEAD"])
     async def health():
         return {"status": "ok"}
 
