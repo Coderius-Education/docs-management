@@ -30,7 +30,7 @@ async function mockApi(page: Page) {
 }
 
 const main = (page: Page) => page.getByRole('main');
-const navbar = (page: Page) => page.getByRole('navigation');
+const navbar = (page: Page) => page.getByRole('navigation', { name: 'Hoofdmenu' });
 const vakToggle = (page: Page, name: string) =>
   main(page).getByRole('button', { name: new RegExp(`^${name}`) });
 
@@ -73,18 +73,64 @@ test('searching opens matching Vakken and clearing restores the saved state', as
 test('sidebar folders remember their own state, separate from the dashboard', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  const folder = navbar(page).getByRole('button', { name: 'Wetenschapsoriëntatie' });
-  await expect(folder).toHaveAttribute('aria-expanded', 'true');
+  const wo = navbar(page).getByRole('button', { name: 'Wetenschapsoriëntatie' });
+  const informatica = navbar(page).getByRole('button', { name: 'Informatica' });
+  // Without a current course every Vak is closed, so the menu stays short.
+  await expect(wo).toHaveAttribute('aria-expanded', 'false');
+  await expect(informatica).toHaveAttribute('aria-expanded', 'false');
 
-  await folder.click();
-  await expect(folder).toHaveAttribute('aria-expanded', 'false');
+  await wo.click();
+  await expect(wo).toHaveAttribute('aria-expanded', 'true');
 
   await page.reload();
-  await expect(folder).toHaveAttribute('aria-expanded', 'false');
-  await expect(navbar(page).getByRole('button', { name: 'Informatica' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  await expect(wo).toHaveAttribute('aria-expanded', 'true');
+  await expect(informatica).toHaveAttribute('aria-expanded', 'false');
+
+  await wo.click();
+  await page.reload();
+  await expect(wo).toHaveAttribute('aria-expanded', 'false');
   // The dashboard keeps its own state: the Vak is still open there.
   await expect(vakToggle(page, 'Wetenschapsoriëntatie')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the sidebar opens the current Vak and leaves a folder closed that was closed before', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/sites/python');
+  const python = navbar(page).getByRole('link', { name: 'Python', exact: true });
+  await expect(python).toHaveAttribute('aria-current', 'page');
+  await expect(navbar(page).getByRole('link', { name: 'Onderzoek' })).toBeHidden();
+
+  await navbar(page).getByRole('button', { name: 'Wetenschapsoriëntatie' }).click();
+  await navbar(page).getByRole('link', { name: 'Onderzoek' }).press('Enter');
+  await expect(page).toHaveURL(/\/sites\/onderzoek$/);
+  await expect(python).toBeHidden();
+
+  // Remembered by an earlier version of the app.
+  await page.evaluate(() =>
+    localStorage.setItem('beheer:sidebar:gesloten-vakken', '["informatica"]'),
+  );
+  await page.goto('/sites/python');
+  await expect(navbar(page).getByRole('button', { name: 'Informatica' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
+
+test('the menu can be closed while editing and stays closed for the next page', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/sites/python/edit?path=les.mdx');
+  await expect(navbar(page)).toBeInViewport();
+  await page.getByRole('button', { name: 'Navigatie sluiten' }).click();
+  await expect(navbar(page)).not.toBeInViewport();
+
+  await page.goto('/sites/python/edit?path=andere.mdx');
+  await expect(page.getByRole('button', { name: 'Navigatie openen' })).toBeVisible();
+  await expect(navbar(page)).not.toBeInViewport();
+
+  // Outside the editors the menu is always there.
+  await page.goto('/sites/python');
+  await expect(navbar(page)).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Navigatie openen' })).toHaveCount(0);
 });

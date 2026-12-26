@@ -157,3 +157,44 @@ test('deleting a folder says how many lessons go with it', async ({ page }) => {
     body: { path: '01-basis', branch: 'concept/python-opruimen' },
   });
 });
+
+test('the filter finds a lesson in a closed folder and the keyboard opens it', async ({ page }) => {
+  await mockSite(page);
+  await page.goto('/sites/python?ref=concept/python-opruimen');
+  const lesson = page.getByRole('button', { name: 'Klaar', exact: true });
+  await page.getByRole('button', { name: 'Map Verder', exact: true }).click();
+  await expect(lesson).toBeHidden();
+
+  const filter = page.getByRole('textbox', { name: 'Zoek een les of map' });
+  await filter.fill('klaar');
+  await expect(lesson).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Map Basis', exact: true })).toHaveCount(0);
+  await filter.fill('bestaat niet');
+  await expect(page.getByText('Niets gevonden voor “bestaat niet”.')).toBeVisible();
+  await filter.fill('klaar');
+
+  // The first Enter shows the page, the second opens the editor.
+  await lesson.press('Enter');
+  await expect(page.getByRole('button', { name: 'Bewerken', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sites\/python\?path=/);
+  await lesson.press('Enter');
+  await expect(page).toHaveURL(/\/sites\/python\/edit\?path=02-verder%2Fklaar.md&ref=concept%2Fpython-opruimen&scope=docs/);
+});
+
+test('one row leads to every part of the course and a double click edits a page', async ({ page }) => {
+  await mockSite(page);
+  await page.goto('/sites/python?ref=concept/python-opruimen');
+  const sections = page.getByRole('navigation', { name: 'Onderdelen van de cursus' });
+  await expect(sections.getByRole('link')).toHaveText([
+    'Lessen',
+    "Pagina's",
+    'Startpagina en vormgeving',
+    'Geavanceerd',
+  ]);
+  await expect(sections.getByRole('link', { name: 'Lessen' })).toHaveAttribute('aria-current', 'page');
+  await sections.getByRole('link', { name: "Pagina's" }).click();
+  await expect(page).toHaveURL(/ref=concept%2Fpython-opruimen&scope=pages/);
+  await sections.getByRole('link', { name: 'Lessen' }).click();
+  await page.getByRole('button', { name: 'Lijsten', exact: true }).dblclick();
+  await expect(page).toHaveURL(/\/sites\/python\/edit\?path=01-basis%2F01-lijsten.mdx/);
+});
