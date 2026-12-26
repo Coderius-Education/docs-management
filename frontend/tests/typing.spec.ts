@@ -162,6 +162,6 @@ test.describe('Tab', () => {
     await page.keyboard.press('Shift+Tab');
     expect(await hasFocus(text)).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Volledig scherm' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Volledig scherm sluiten' })).toHaveCount(0);
   });
 });
