@@ -163,8 +163,10 @@ is achter de schermen altijd een branch plus een pull request
 UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je
 bovenaan of je kunt publiceren en waarom niet, met daaronder **Nog te doen** en de
 voorbeelden. **Publiceren** kan pas als de controle (`build`) op de nieuwste versie
-geslaagd is en er geen conflict is. De server controleert dat zelf nog eens vlak
-voor het publiceren.
+geslaagd is, geen ander onderdeel mislukt is en er geen conflict is. Alleen `tekst`
+(spelling en schrijfstijl) mag mislukt zijn: dat zijn suggesties, net als in de
+verplichte check van de docs-repo. De server controleert dit zelf nog eens vlak voor
+het publiceren.
 
 **Nog te doen** groepeert wat de controle vond per pagina. Elk punt met een bestand
 linkt naar de regel in de editor (`&regel=<nummer>`). Alleen een fout uit een
