@@ -544,10 +544,15 @@ test('the editor shows what the concept check found in the open lesson', async (
       }),
   );
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
-  const banner = page.getByRole('alert').filter({ hasText: 'De controle van het concept meldt 1 punt' });
-  await expect(banner).toContainText("spelling: Onbekend woord: 'lusje'");
-  await expect(banner).toContainText('regel 5');
-  await expect(banner).not.toContainText('andere les');
-  await banner.getByRole('link', { name: 'Naar het concept' }).click();
-  await expect(page).toHaveURL(/\/concepten\/7$/);
+  const word = page.locator('.milkdown .suggestie', { hasText: 'lusje' });
+  await expect(word).toHaveText('lusje');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await word.click();
+  const card = page.getByRole('dialog').filter({ hasText: 'lusje' });
+  await expect(card.getByRole('button', { name: 'Negeren' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '1 suggestie', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Suggesties' });
+  await expect(list).toContainText('lusje');
+  await expect(list).not.toContainText('andere les');
 });
