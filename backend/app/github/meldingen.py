@@ -107,7 +107,14 @@ async def _van_run(client: GitHubClient, run: dict) -> list[dict]:
         except HTTPException:
             log = ""
         meldingen += [
-            {"check": run["name"], "level": "error", "file": None, "line": None, "column": None, **m}
+            {
+                "check": run["name"],
+                "level": "error",
+                "file": None,
+                "line": None,
+                "column": None,
+                **m,
+            }
             for m in uit_log(log)
         ]
     return meldingen
