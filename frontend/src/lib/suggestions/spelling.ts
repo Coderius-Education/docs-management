@@ -99,6 +99,18 @@ function typingSlip(typed: string, found: string): number {
   return sorted(a) === sorted(b) || single(a) === single(b) ? 60 : 0;
 }
 
+const D_OR_T = /^(.*[^dt])([dt]{1,2})$/;
+const FINAL_D_OR_T = ['d', 't', 'dt'];
+
+/**
+ * A wrong final d, t or dt is the usual slip in Dutch, so it goes before every
+ * other edit; a doubled vowel can cost less than nothing. A letter typed twice comes first, then an ending of the same length.
+ */
+function endingCost(typed: string, ending: string): number {
+  if (typed === ending + ending) return -50;
+  return typed.length === ending.length ? -40 : -30;
+}
+
 export class Speller {
   private known = new Map<string, boolean>();
   private dictionaries: ITrie[];
@@ -202,6 +214,17 @@ export class Speller {
     return found;
   }
 
+  /** The same word with another d, t or dt at the end, as far as that is Dutch. */
+  private otherEndings(word: string): { word: string; cost: number }[] {
+    const [, stem, typed] = word.toLowerCase().match(D_OR_T) ?? [];
+    if (!stem) return [];
+    return FINAL_D_OR_T.filter(
+      (ending) =>
+        ending !== typed &&
+        this.dutch.some((trie) => trie.findWord(stem + ending, { caseSensitive: false }).found !== false),
+    ).map((ending) => ({ word: stem + ending, cost: endingCost(typed, ending) }));
+  }
+
   /** Words that look like this one, best first. */
   suggest(word: string, limit = 4): string[] {
     const clean = word.replaceAll('’', "'").normalize('NFC');
@@ -220,9 +243,11 @@ export class Speller {
       }));
     };
     // An edit costs about 100, so an English word has to be clearly closer.
-    const candidates = [...near(this.dutch, 0), ...near(this.other, 70)].sort(
-      (x, y) => x.cost - y.cost,
-    );
+    const candidates = [
+      ...this.otherEndings(clean),
+      ...near(this.dutch, 0),
+      ...near(this.other, 70),
+    ].sort((x, y) => x.cost - y.cost);
     const capital = /^\p{Lu}\p{Ll}/u.test(clean);
     const seen = new Set([clean.toLowerCase()]);
     const words: string[] = [];
