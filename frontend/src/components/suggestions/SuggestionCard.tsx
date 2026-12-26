@@ -1,7 +1,7 @@
 import { CloseButton, Group, Popover, Text } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SuggestionsState } from '../../lib/suggestions/types';
-import { findMark, TARGET_ID } from './marks';
+import { findMark, ID_ATTRIBUTE, TARGET_ID } from './marks';
 import { SuggestionActions } from './SuggestionActions';
 
 /** Editors load on their own; until then there is nothing to point at. */
@@ -37,7 +37,8 @@ export function SuggestionCard({ state }: { state: SuggestionsState }) {
   const { active, target, close } = state;
   const suggestion = active && state.suggestions.find((item) => item.id === active.id);
   const [box, setBox] = useState<Box | null>(null);
-  const editor = useRef<HTMLElement | null>(null);
+  /** Where the focus goes back to when the card had it. */
+  const origin = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -54,7 +55,9 @@ export function SuggestionCard({ state }: { state: SuggestionsState }) {
         setBox({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
     };
     const giveUp = whenMarked(active.id, (mark) => {
-      editor.current = mark.closest<HTMLElement>('[contenteditable="true"]');
+      // From the list the reader is on the way to the text, not back to the list.
+      origin.current =
+        mark.closest<HTMLElement>('[contenteditable="true"]') ?? (mark.matches('button') ? mark : null);
       bringIntoView(mark);
       place();
     });
@@ -77,57 +80,64 @@ export function SuggestionCard({ state }: { state: SuggestionsState }) {
     };
   }, [active, close]);
 
-  // The buttons disappear with the card; without this the focus would be lost.
-  const refocus = useRef(false);
+  // The card leaves at once, and the focus with it.
+  const hadFocus = useRef(false);
   useLayoutEffect(() => {
-    if (active || !refocus.current) return;
-    refocus.current = false;
-    editor.current?.focus({ preventScroll: true });
+    if (active) {
+      hadFocus.current = active.focus;
+      return;
+    }
+    if (!hadFocus.current) return;
+    hadFocus.current = false;
+    origin.current?.focus({ preventScroll: true });
   }, [active]);
 
   if (!active || !suggestion || !box) return null;
   return (
-    <Popover
-      opened
-      onClose={close}
-      position="bottom-start"
-      width={320}
-      shadow="md"
-      trapFocus={active.focus}
-      returnFocus={active.focus}
-      withinPortal
-      middlewares={{ flip: true, shift: { padding: 8 } }}
-    >
-      <Popover.Target>
-        <div aria-hidden style={{ position: 'fixed', pointerEvents: 'none', ...box }} />
-      </Popover.Target>
-      <Popover.Dropdown
-        className="suggestie-kaart"
-        aria-label={suggestion.title}
-        maw="calc(100vw - 16px)"
-        p="sm"
-        // A click in the card must not take the cursor out of the text.
-        onMouseDown={(event) => {
-          if (!active.focus) event.preventDefault();
-        }}
+    <>
+      {/* Not a class on the mark: redrawing it during a click loses the cursor. */}
+      <style>{`[${ID_ATTRIBUTE}="${CSS.escape(active.id)}"].suggestie { background-color: light-dark(#e7f0fa, #25364a); }`}</style>
+      <Popover
+        opened
+        onClose={close}
+        position="bottom-start"
+        width={320}
+        shadow="md"
+        trapFocus={active.focus}
+        withinPortal
+        middlewares={{ flip: true, shift: { padding: 8 } }}
       >
-        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
-          <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
-            {suggestion.title}
-          </Text>
-          <CloseButton size="sm" aria-label="Uitleg sluiten" onClick={close} />
-        </Group>
-        <Text size="sm" mt={4}>
-          {suggestion.message}
-        </Text>
-        <SuggestionActions
-          suggestion={suggestion}
-          state={state}
-          onDone={() => {
-            refocus.current = true;
+        <Popover.Target>
+          <div aria-hidden style={{ position: 'fixed', pointerEvents: 'none', ...box }} />
+        </Popover.Target>
+        <Popover.Dropdown
+          className="suggestie-kaart"
+          aria-label={suggestion.title}
+          maw="calc(100vw - 16px)"
+          p="sm"
+          // A click in the card must not take the cursor out of the text.
+          onMouseDown={(event) => {
+            if (!active.focus) event.preventDefault();
           }}
-        />
-      </Popover.Dropdown>
-    </Popover>
+        >
+          <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+            <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
+              {suggestion.title}
+            </Text>
+            <CloseButton size="sm" aria-label="Uitleg sluiten" onClick={close} />
+          </Group>
+          <Text size="sm" mt={4}>
+            {suggestion.message}
+          </Text>
+          <SuggestionActions
+            suggestion={suggestion}
+            state={state}
+            onDone={() => {
+              hadFocus.current = true;
+            }}
+          />
+        </Popover.Dropdown>
+      </Popover>
+    </>
   );
 }

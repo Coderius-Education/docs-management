@@ -1,5 +1,4 @@
 // Style and spelling, away from the thread that handles typing.
-import { loadSpeller } from './dictionaries';
 import type { Speller, UnknownWord } from './spelling';
 import { checkStyle } from './style';
 import type { Draft } from './ids';
@@ -30,7 +29,8 @@ scope.onmessage = async ({ data: { id, content, file } }) => {
   scope.postMessage({ id, type: 'style', drafts: checkStyle(content, file) });
   let checker: Speller;
   try {
-    speller ??= loadSpeller();
+    // Apart, so style does not wait for the dictionaries.
+    speller ??= import('./dictionaries').then((module) => module.loadSpeller());
     checker = await speller;
   } catch {
     speller = undefined; // The next change tries again.

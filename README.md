@@ -156,6 +156,48 @@ ook de les op** om de verwijzing te bewaren. Verwijderen uit de les verwijdert h
 gecommitte bestand niet automatisch. Tijdelijke `blob:`- en `data:`-afbeeldingen
 blijven geblokkeerd bij opslaan.
 
+### Suggesties in de tekst
+
+De editor kijkt de pagina na terwijl je typt en zet een dunne streep onder tekst
+waar iets over te zeggen is. Klik erop, of druk op `Ctrl` + `.` met de cursor in
+de tekst, voor de uitleg, een verbetering en **Negeren**. De teller boven de editor
+opent de hele lijst. Een golvende streep betekent dat opslaan of publiceren er
+echt op vastloopt; stijl en spelling houden nooit iets tegen.
+
+| Controle | Waar |
+| --- | --- |
+| Schrijfstijl (`packages/shared/stijl.js` uit de docs-repo) | in de browser, web worker |
+| Spelling (woordenlijsten en patronen van `cspell.json` uit de docs-repo) | in de browser, web worker; de woordenboeken (circa 1,3 MB) laden pas bij het openen van een pagina |
+| Links naar pagina's en kopjes | in de browser, tegen de laatste gepubliceerde builds |
+| MDX, YAML, pagina-instellingen, afbeeldingsadressen | in de browser |
+| Al het andere (codeblokken, builds) | CI van het concept; de meldingen komen als suggestie in de tekst |
+
+- Een pagina die nieuw is in een concept staat niet in de linkindex. Zo'n link heet
+  daarom "nog niet te controleren" en nooit kapot.
+- Een CI-melding hoort bij de versie die is gecontroleerd en schuift mee met wat je
+  typt. Is de tekst zelf gewijzigd, dan verdwijnt ze (stijl en spelling) of staat ze
+  in de lijst als melding uit de vorige controle.
+- **Negeren** geldt voor deze gebruiker, pagina en tekst, en staat in deze browser.
+  Een genegeerd woord geldt voor de hele pagina.
+- `&regel=<n>` achter het adres van de editor opent de suggestie op die regel.
+
+De regels en de woordenlijst zijn een kopie uit de docs-repo; wijzig ze daar. De
+herkomst staat in `frontend/src/lib/suggestions/docs/herkomst.json`.
+
+```bash
+cd frontend
+npm run docs-regels             # kopie vernieuwen, uit ../../docs of DOCS_REPO
+npm run docs-regels -- --check  # faalt als de docs-repo verder is
+```
+
+De spelling is niet cspell zelf, want dat heeft Node nodig. Gemeten op 181 lessen
+met ingebrachte tikfouten vindt de editor 1428 van de 1449 meldingen van cspell, op
+dezelfde plek. De andere 21 zijn veelgemaakte Engelse fouten die in een ander
+woordenboek wel een woord zijn; die meldt alleen de CI. Op alle 1085 lessen
+zonder fouten meldt de editor één woord te veel.
+
+### Opslaan en publiceren
+
 **Opslaan** bewaart je wijziging in een **concept**. Kies een bestaand concept
 op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Een concept
 is achter de schermen altijd een branch plus een pull request

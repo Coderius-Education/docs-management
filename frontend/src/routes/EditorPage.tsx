@@ -552,57 +552,57 @@ function EditorSession({
         )}
         {!recovery && (
           <SuggestionsProvider state={suggestions}>
-          <div className={mode === 'preview' ? '' : 'editor-workspace'}>
-            <Paper withBorder className="editor-pane">
-              {mode === 'preview' ? (
-                preview
-              ) : mode === 'raw' ? (
-                <RawEditor withSuggestions value={content} onChange={setContent} />
-              ) : scope === 'metadata' ? (
-                <MetadataEditor
-                  value={content}
-                  path={path}
-                  onChange={setContent}
-                />
-              ) : parseError ? (
-                <Alert
-                  color="orange"
-                  title="Open de broncode om deze pagina te corrigeren"
-                >
-                  <Text size="sm">{parseError}</Text>
-                  <Button size="xs" mt="xs" onClick={() => setMode('raw')}>
-                    Broncode openen
-                  </Button>
-                </Alert>
-              ) : (
-                <SiteLinkProvider site={site}>
-                  <LessonEditor
-                    menu="none"
-                    onUploadImage={upload}
-                    assetContext={{
-                      site,
-                      scope,
-                      domain: siteHost(siteInfo),
-                      path,
-                      branch: baseline.branch,
-                      previewOrigin,
-                    }}
-                    site={site}
-                    value={split.body}
-                    offset={content.length - split.body.length}
-                    onChange={(body) =>
-                      setContent(joinFrontmatter(split, split.frontmatter, body))
-                    }
+            <div className={mode === 'preview' ? '' : 'editor-workspace'}>
+              <Paper withBorder className="editor-pane">
+                {mode === 'preview' ? (
+                  preview
+                ) : mode === 'raw' ? (
+                  <RawEditor withSuggestions value={content} onChange={setContent} />
+                ) : scope === 'metadata' ? (
+                  <MetadataEditor
+                    value={content}
+                    path={path}
+                    onChange={setContent}
                   />
-                </SiteLinkProvider>
-              )}
-            </Paper>
-            {mode !== 'preview' && (
-              <Paper withBorder className="editor-pane editor-preview-secondary">
-                {preview}
+                ) : parseError ? (
+                  <Alert
+                    color="orange"
+                    title="Open de broncode om deze pagina te corrigeren"
+                  >
+                    <Text size="sm">{parseError}</Text>
+                    <Button size="xs" mt="xs" onClick={() => setMode('raw')}>
+                      Broncode openen
+                    </Button>
+                  </Alert>
+                ) : (
+                  <SiteLinkProvider site={site}>
+                    <LessonEditor
+                      menu="none"
+                      onUploadImage={upload}
+                      assetContext={{
+                        site,
+                        scope,
+                        domain: siteHost(siteInfo),
+                        path,
+                        branch: baseline.branch,
+                        previewOrigin,
+                      }}
+                      site={site}
+                      value={split.body}
+                      offset={content.length - split.body.length}
+                      onChange={(body) =>
+                        setContent(joinFrontmatter(split, split.frontmatter, body))
+                      }
+                    />
+                  </SiteLinkProvider>
+                )}
               </Paper>
-            )}
-          </div>
+              {mode !== 'preview' && (
+                <Paper withBorder className="editor-pane editor-preview-secondary">
+                  {preview}
+                </Paper>
+              )}
+            </div>
           </SuggestionsProvider>
         )}
         {!split.error && scope !== 'metadata' && (

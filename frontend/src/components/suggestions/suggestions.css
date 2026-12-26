@@ -8,8 +8,7 @@
   text-decoration-skip-ink: none;
   cursor: pointer;
 }
-.suggestie:hover,
-.suggestie-open {
+.suggestie:hover {
   background-color: light-dark(#e7f0fa, #25364a);
   border-radius: 2px;
 }

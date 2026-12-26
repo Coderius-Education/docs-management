@@ -18,7 +18,7 @@ import type { RequestSiteLink } from './SiteLinkPicker';
 import type { Suggestion } from '../../lib/suggestions/types';
 import { createPlaceFinder } from '../../lib/suggestions/visibleText';
 import { SuggestionMarkers } from '../suggestions/BlockSuggestions';
-import { ID_ATTRIBUTE, markAttributes, markedId, opensCard, TARGET_ID } from '../suggestions/marks';
+import { ID_ATTRIBUTE, markAttributes, markedIds, openMark, opensCard, TARGET_ID } from '../suggestions/marks';
 import { useSuggestionsContext } from '../suggestions/SuggestionsContext';
 import { $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
 import { Alert, Loader } from '@mantine/core';
@@ -306,23 +306,19 @@ export const WysiwygEditor = forwardRef<
               decorations: (state) => underlines.getState(state),
               handleDOMEvents: {
                 click(_view, event) {
-                  const id = markedId(event.target);
-                  if (id) suggestions.current?.open(id, { focus: false });
+                  openMark(suggestions.current, markedIds(event.target), { focus: false });
                   return false;
                 },
               },
               handleKeyDown(view, event) {
                 if (!opensCard(event)) return false;
                 const { head } = view.state.selection;
-                const id = underlines
-                  .getState(view.state)
-                  ?.find(head, head)
-                  .map((mark) => mark.spec.id as string)
-                  .filter((found) => found !== TARGET_ID)
-                  .at(-1);
-                if (!id) return false;
+                const ids = underlines
+                  .getState(view.state)!
+                  .find(head, head)
+                  .map((mark) => mark.spec.id as string);
+                if (!openMark(suggestions.current, ids, { focus: true })) return false;
                 event.preventDefault();
-                suggestions.current?.open(id);
                 return true;
               },
             },
@@ -363,9 +359,8 @@ export const WysiwygEditor = forwardRef<
   const inside = (range?: { from: number; to: number }) =>
     offset !== undefined && !!range && range.from < offset + value.length && range.to > offset;
   const items: Suggestion[] = context?.suggestions.filter((item) => inside(item.range)) ?? [];
-  const activeId = items.some((item) => item.id === context?.activeId) ? context!.activeId : null;
   const target = inside(context?.target ?? undefined) ? context!.target : null;
-  const signature = `${context?.version}:${items.map((item) => item.id).join()}:${activeId}`;
+  const signature = `${context?.version}:${items.map((item) => item.id).join()}`;
   useEffect(() => {
     if (!instance.current || offset === undefined || !context) return;
     instance.current.editor.action((ctx) => {
@@ -375,7 +370,7 @@ export const WysiwygEditor = forwardRef<
         ...items.map((item) => ({
           id: item.id,
           range: item.range!,
-          attributes: markAttributes(item, item.id === activeId),
+          attributes: markAttributes(item),
         })),
         ...(target
           ? [{ id: TARGET_ID, range: target, attributes: { [ID_ATTRIBUTE]: TARGET_ID } }]
@@ -386,7 +381,10 @@ export const WysiwygEditor = forwardRef<
       const placed = marked.flatMap(({ id, range, attributes }) => {
         const places = find?.({ from: range.from - offset, to: range.to - offset }) ?? [];
         if (!places.length) lost.push(id);
-        return places.map(({ from, to }) => Decoration.inline(from, to, attributes, { id }));
+        // An element of its own, or overlapping underlines end up as one.
+        return places.map(({ from, to }) =>
+          Decoration.inline(from, to, { nodeName: 'span', ...attributes }, { id }),
+        );
       });
       if (placed.length || underlines.getState(view.state)?.find().length)
         view.dispatch(tr.setMeta(underlines, DecorationSet.create(doc, placed)).setMeta('addToHistory', false));

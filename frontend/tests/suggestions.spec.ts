@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as standard, test, type Page } from '@playwright/test';
 import { mockConcepts } from './studio-mock';
+
+// The first page load also starts the worker and reads the dictionaries.
+const expect = standard.configure({ timeout: 20_000 });
 
 interface Finding {
   check: string;
@@ -93,7 +96,7 @@ test('a typing error is underlined, fixed and saved without other changes', asyn
   await editor.getByText('Een gewone zin.').click();
   await page.keyboard.press('End');
   await page.keyboard.type(' Hier staat een varriabele.');
-  await expect(mark(page, 'varriabele')).toHaveCount(1, { timeout: 15_000 });
+  await expect(mark(page, 'varriabele')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^\d+ suggesties?$/ })).toBeVisible();
   await mark(page, 'varriabele').click();
   await expect(card(page)).toContainText('Onbekend woord: varriabele');
@@ -135,7 +138,7 @@ test('nested blocks, tables and repeated words get their own underline', async (
     ].join('\n'),
   );
   await page.goto(address);
-  await expect(mark(page, 'fuotje')).toHaveCount(4, { timeout: 15_000 });
+  await expect(mark(page, 'fuotje')).toHaveCount(4);
   await expect(page.locator('code .suggestie, .suggestie code')).toHaveCount(0);
   await expect(page.locator('.lesson-block-tip .suggestie')).toHaveText(['eigenlijk', 'fuotje']);
   await expect(page.locator('td .suggestie')).toHaveText('fuotje');
@@ -166,7 +169,10 @@ test('findings of the check move with the text and leave when it changes', async
   await expect(page.getByRole('region', { name: 'Eerst oplossen' })).toContainText('Codeblok werkt niet');
   await expect(page.getByText('Los bericht')).toBeVisible();
   await page.locator('.ProseMirror').getByText('De tweede regel.').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('x');
+  await expect(page.locator('.ProseMirror')).toContainText('De tweede regelx.');
   await expect(page.locator('.suggestie-blokkeert')).toHaveCount(0);
   await expect(page.getByRole('region', { name: /vorige controle/ })).toContainText('Codeblok werkt niet');
 });
@@ -236,4 +242,18 @@ test('a line without a suggestion is still scrolled to', async ({ page }) => {
   await page.goto(`${address}&regel=101`);
   await expect(page.locator('.ProseMirror').getByText('Zin 50 van de les.')).toBeInViewport();
   await expect(card(page)).toHaveCount(0);
+});
+
+test('a word inside an underlined line keeps its own suggestion', async ({ page }) => {
+  await mockLesson(page, 'Dat is eigenlijk zo.\n', {
+    findings: [{ check: 'python', level: 'error', title: 'Codeblok werkt niet', message: 'Kapot', line: 1 }],
+  });
+  await page.goto(address);
+  await expect(page.locator('.suggestie .suggestie, .suggestie-blokkeert').first()).toBeVisible();
+  const word = page.locator('.suggestie', { hasText: /^eigenlijk$/ }).last();
+  await word.click();
+  await expect(card(page)).toContainText('Vulwoord');
+  await page.locator('.suggestie-blokkeert', { hasText: /^Dat is/ }).first().click({ position: { x: 5, y: 8 } });
+  await expect(card(page)).toContainText('Codeblok werkt niet');
+  await expect(card(page).getByRole('button', { name: /Negeren/ })).toHaveCount(0);
 });

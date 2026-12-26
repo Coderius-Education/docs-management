@@ -12,7 +12,7 @@ import CodeMirror, {
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import { editBetween } from '../../lib/suggestions/edits';
 import type { SuggestionsState } from '../../lib/suggestions/types';
-import { ID_ATTRIBUTE, markAttributes, markedId, opensCard, TARGET_ID } from '../suggestions/marks';
+import { ID_ATTRIBUTE, markAttributes, markedIds, openMark, opensCard, TARGET_ID } from '../suggestions/marks';
 import { useSuggestionsContext } from '../suggestions/SuggestionsContext';
 
 const setMarks = StateEffect.define<DecorationSet>();
@@ -25,13 +25,12 @@ const marks = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-function idAt(view: EditorView, position: number): string | null {
-  let id: string | null = null;
+function idsAt(view: EditorView, position: number): string[] {
+  const ids: string[] = [];
   view.state.field(marks).between(position, position, (_from, _to, mark) => {
-    const found = mark.spec.attributes?.[ID_ATTRIBUTE];
-    if (found && found !== TARGET_ID) id = found;
+    ids.push(mark.spec.attributes?.[ID_ATTRIBUTE]);
   });
-  return id;
+  return ids;
 }
 
 function suggestionExtension(state: { current: SuggestionsState | null }) {
@@ -39,15 +38,13 @@ function suggestionExtension(state: { current: SuggestionsState | null }) {
     marks,
     EditorView.domEventHandlers({
       click(event) {
-        const id = markedId(event.target);
-        if (id) state.current?.open(id, { focus: false });
+        openMark(state.current, markedIds(event.target), { focus: false });
       },
       keydown(event, view) {
         if (!opensCard(event)) return false;
-        const id = idAt(view, view.state.selection.main.head);
-        if (!id) return false;
+        const ids = idsAt(view, view.state.selection.main.head);
+        if (!openMark(state.current, ids, { focus: true })) return false;
         event.preventDefault();
-        state.current?.open(id);
         return true;
       },
     }),
@@ -116,7 +113,7 @@ export const RawEditor = forwardRef<
       Math.min(length, shorter ? value.slice(0, offset).replace(/\r\n/g, '\n').length : offset);
     const ranges = items.flatMap((item) => {
       if (!item.range || item.range.to <= item.range.from) return [];
-      const attributes = markAttributes(item, item.id === active?.id);
+      const attributes = markAttributes(item);
       return [Decoration.mark({ attributes }).range(at(item.range.from), at(item.range.to))];
     });
     if (target && target.to > target.from)
@@ -125,7 +122,7 @@ export const RawEditor = forwardRef<
       );
     view.dispatch({ effects: setMarks.of(Decoration.set(ranges.filter((r) => r.to > r.from), true)) });
   };
-  const signature = `${suggestions?.version}:${items?.map((item) => item.id).join()}:${active?.id}`;
+  const signature = `${suggestions?.version}:${items?.map((item) => item.id).join()}`;
   useEffect(draw, [signature, target]);
 
   // Lines outside the screen do not exist yet, so the card cannot scroll to them.
