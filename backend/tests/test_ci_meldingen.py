@@ -132,6 +132,7 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
         )
     )
     respx.get(f"{REPO}/actions/jobs/2/logs").mock(return_value=Response(200, text=LOG))
+    respx.get(f"{REPO}/git/trees/head").mock(return_value=Response(404, json={}))
 
     resp = await api_client.get("/api/concepts/9/meldingen")
     assert resp.status_code == 200, resp.text
@@ -154,5 +155,5 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
         ("build (python)", "error", "Kapot anker"),
         ("build", "error", ""),
     ]
-    assert all(m["column"] is None for m in meldingen[1:])
+    assert all(m["column"] is None and m["file"] is None for m in meldingen[1:])
     assert meldingen[-1]["message"].startswith("test was nodig")

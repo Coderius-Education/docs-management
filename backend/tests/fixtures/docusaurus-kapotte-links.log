@@ -1,0 +1,69 @@
+2026-11-28T10:01:00.1234567Z [INFO] [nl] Creating an optimized production build...
+2026-11-28T10:01:00.1234567Z 
+2026-11-28T10:01:00.1234567Z [ERROR] Error: Unable to build website for locale nl.
+2026-11-28T10:01:00.1234567Z     at tryToBuildLocale (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:76:15)
+2026-11-28T10:01:00.1234567Z     at async /home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:34:9
+2026-11-28T10:01:00.1234567Z     at async mapAsyncSequential (/home/runner/work/docs/docs/node_modules/@docusaurus/utils/lib/jsUtils.js:21:24)
+2026-11-28T10:01:00.1234567Z     at async Command.build (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:33:5)
+2026-11-28T10:01:00.1234567Z     at async Promise.all (index 0)
+2026-11-28T10:01:00.1234567Z     at async runCLI (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/cli.js:56:5)
+2026-11-28T10:01:00.1234567Z     at async file:///home/runner/work/docs/docs/node_modules/@docusaurus/core/bin/docusaurus.mjs:44:3 {
+2026-11-28T10:01:00.1234567Z   [cause]: Error: Docusaurus found broken links!
+2026-11-28T10:01:00.1234567Z   
+2026-11-28T10:01:00.1234567Z   Please check the pages of your site in the list below, and make sure you don't reference any path that does not exist.
+2026-11-28T10:01:00.1234567Z   Note: it's possible to ignore broken links with the 'onBrokenLinks' Docusaurus configuration, and let the build pass.
+2026-11-28T10:01:00.1234567Z   
+2026-11-28T10:01:00.1234567Z   It looks like some of the broken links we found appear in many pages of your site.
+2026-11-28T10:01:00.1234567Z   Maybe those broken links appear on all pages through your site layout?
+2026-11-28T10:01:00.1234567Z   We recommend that you check your theme configuration for such links (particularly, theme navbar and footer).
+2026-11-28T10:01:00.1234567Z   Frequent broken links are linking to:
+2026-11-28T10:01:00.1234567Z   - /python/docs/weg
+2026-11-28T10:01:00.1234567Z   - ./ergens
+2026-11-28T10:01:00.1234567Z   
+2026-11-28T10:01:00.1234567Z   Exhaustive list of all broken links found:
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/extra/hulp:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/extra/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/2021-11-versie:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/café:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/eigen-adres:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/FastAPI/:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/FastAPI/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/intro:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/lussen/:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/lussen/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/unit/anders:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/unit/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/unit/map/les een:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/unit/map/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/docs/unit/naast:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z      -> linking to ./ergens (resolved as: /python/docs/unit/ergens)
+2026-11-28T10:01:00.1234567Z   - Broken link on source page path = /python/:
+2026-11-28T10:01:00.1234567Z      -> linking to /python/docs/weg
+2026-11-28T10:01:00.1234567Z   
+2026-11-28T10:01:00.1234567Z       at throwError (/home/runner/work/docs/docs/node_modules/@docusaurus/logger/lib/logger.js:80:11)
+2026-11-28T10:01:00.1234567Z       at reportBrokenLinks (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/server/brokenLinks.js:250:47)
+2026-11-28T10:01:00.1234567Z       at handleBrokenLinks (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/server/brokenLinks.js:282:5)
+2026-11-28T10:01:00.1234567Z       at executeBrokenLinksCheck (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/buildLocale.js:123:47)
+2026-11-28T10:01:00.1234567Z       at /home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/buildLocale.js:98:67
+2026-11-28T10:01:00.1234567Z       at Object.async (/home/runner/work/docs/docs/node_modules/@docusaurus/logger/lib/perfLogger.js:42:47)
+2026-11-28T10:01:00.1234567Z       at buildLocale (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/buildLocale.js:98:31)
+2026-11-28T10:01:00.1234567Z       at async runBuildLocaleTask (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:91:5)
+2026-11-28T10:01:00.1234567Z       at async /home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:72:13
+2026-11-28T10:01:00.1234567Z       at async tryToBuildLocale (/home/runner/work/docs/docs/node_modules/@docusaurus/core/lib/commands/build/build.js:68:9)
+2026-11-28T10:01:00.1234567Z }
+2026-11-28T10:01:00.1234567Z [INFO] Docusaurus version: 3.10.2
+2026-11-28T10:01:00.1234567Z Node version: v22.24.0

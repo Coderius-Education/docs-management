@@ -302,13 +302,7 @@ const FLOW = [
   'Hier kunt u de lus proberen.', '', ':::tip[Let op]', 'Tel vanaf nul.', ':::', '',
 ].join('\n');
 
-test('from the concept page to a finding, its fix and the saved lesson', async ({ page }) => {
-  const line = FLOW.split('\n').indexOf('Hier kunt u de lus proberen.') + 1;
-  const saves = await mockLesson(page, FLOW, {
-    findings: [
-      { check: 'tekst', level: 'error', title: 'u-vorm', message: '"u": spreek de lezer aan met "je"', line },
-    ],
-  });
+async function mockConceptPage(page: Page, changes: object = {}) {
   await page.route('**/api/concepts/7', (route) =>
     route.fulfill({
       json: {
@@ -320,9 +314,20 @@ test('from the concept page to a finding, its fix and the saved lesson', async (
           { id: 1, name: 'build', status: 'completed', conclusion: 'success' },
           { id: 2, name: 'tekst', status: 'completed', conclusion: 'failure' },
         ],
+        ...changes,
       },
     }),
   );
+}
+
+test('from the concept page to a finding, its fix and the saved lesson', async ({ page }) => {
+  const line = FLOW.split('\n').indexOf('Hier kunt u de lus proberen.') + 1;
+  const saves = await mockLesson(page, FLOW, {
+    findings: [
+      { check: 'tekst', level: 'error', title: 'u-vorm', message: '"u": spreek de lezer aan met "je"', line },
+    ],
+  });
+  await mockConceptPage(page);
   await page.goto('/concepten/7');
   await page.getByRole('link', { name: `Schrijf je en jouw, regel ${line} in Les bekijken` }).click();
   await expect(page).toHaveURL(new RegExp(`regel=${line}$`));
@@ -334,6 +339,28 @@ test('from the concept page to a finding, its fix and the saved lesson', async (
   await saveInConcept(page);
   expect(saves).toHaveLength(1);
   expect(saves[0].content).toBe(FLOW.replace('kunt u', 'kun je'));
+});
+
+test('a broken link from the build is in the group of its page and opens the editor there', async ({ page }) => {
+  const message = 'Op /python/docs/les staat een link naar /python/docs/weg, maar die pagina bestaat niet.';
+  await mockLesson(page, FLOW, {
+    findings: [
+      { check: 'tekst', level: 'error', title: 'u-vorm', message: '"u": spreek de lezer aan met "je"', line: 3 },
+      { check: 'build (python)', level: 'error', title: 'Kapotte link', message, line: null, page: '/python/docs/les' },
+    ],
+  });
+  await mockConceptPage(page, {
+    status: 'aandacht', publish_blocked: 'Controle mislukt: build (python).',
+    checks: [{ id: 1, name: 'build (python)', status: 'completed', conclusion: 'failure' }],
+  });
+  await page.goto('/concepten/7');
+  const groups = page.getByRole('region', { name: 'Nog te doen' }).getByRole('region');
+  await expect(groups).toHaveCount(1);
+  await expect(groups).toContainText('Schrijf je en jouw');
+  await groups.getByRole('link', { name: 'Kapotte link in Les bekijken' }).click();
+  await expect(page).toHaveURL(/\/sites\/python\/edit\?path=les\.mdx&ref=lesson&scope=docs$/);
+  await page.getByRole('button', { name: /^1 probleem/ }).click();
+  await expect(page.getByRole('region', { name: 'Eerst oplossen' })).toContainText(message);
 });
 
 test('a line number opens the setting or the source when the text does not show it', async ({ page }) => {

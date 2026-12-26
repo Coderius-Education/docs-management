@@ -321,11 +321,12 @@ test('a failed check explains what to fix first and links to the line in the les
   await expect(todo(page)).toContainText(
     'Los eerst 1 probleem op om te kunnen publiceren. 1 suggestie houdt publiceren niet tegen.',
   );
-  // Found in the build log: no file, but it stays visible and is the first thing to do.
+  // Found in the build log, and no file fits the address: no link, but it stays visible and is the first thing to do.
   const groups = todo(page).getByRole('region');
   await expect(groups.nth(0)).toContainText('/python/docs/intro');
   await expect(groups.nth(0)).toContainText('Eerst oplossen');
   await expect(groups.nth(0)).toContainText('maar die pagina bestaat niet');
+  await expect(groups.nth(0).getByRole('link')).toHaveCount(0);
   await expect(groups.nth(1)).toContainText('Onbekend woord');
   await expect(groups.nth(1)).not.toContainText('Eerst oplossen');
   await groups.nth(1).getByRole('link', { name: 'Onbekend woord, regel 4 in Lussen bekijken' }).click();

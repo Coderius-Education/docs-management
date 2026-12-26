@@ -243,7 +243,10 @@ verplichte check van de docs-repo. De server controleert dit zelf nog eens vlak 
 het publiceren.
 
 **Nog te doen** groepeert wat de controle vond per pagina. Elk punt met een bestand
-linkt naar de regel in de editor (`&regel=<nummer>`). Alleen een fout uit een
+linkt naar de regel in de editor (`&regel=<nummer>`). Een kapotte link uit de buildlog
+noemt alleen een route; `backend/app/github/routes.py` zoekt daar het bestand bij, met
+het adres dat Docusaurus eraan geeft (`slug:`, nummers, `routeBasePath`). Past er niet
+precies één bestand bij, dan staat de melding er zonder link. Alleen een fout uit een
 onderdeel dat de server noemt als reden om niet te publiceren (`publish_blocked`)
 krijgt het label **Eerst oplossen**; de rest is een suggestie. De losse onderdelen
 van de controle staan onder **Details van de controle**. De namen van de
