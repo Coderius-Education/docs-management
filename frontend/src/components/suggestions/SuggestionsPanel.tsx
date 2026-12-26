@@ -1,4 +1,5 @@
 import { Button, Kbd, Stack, Text, UnstyledButton } from '@mantine/core';
+import { countSuggestions, countText } from '../../lib/suggestions/count';
 import type { Suggestion, SuggestionsState } from '../../lib/suggestions/types';
 import { SuggestionActions } from './SuggestionActions';
 import './suggestions.css';
@@ -77,7 +78,9 @@ export function SuggestionsPanel({
   const several = [blocking, outdated, normal].filter((list) => list.length).length > 1;
   return (
     <Stack gap="sm">
-      {!suggestions.length && (
+      {suggestions.length > 0 ? (
+        <Text size="sm">{countText(countSuggestions(suggestions))}</Text>
+      ) : (
         <Text size="sm" c="dimmed">
           {state.checking ? 'De tekst wordt nagekeken…' : 'Er zijn geen suggesties voor deze pagina.'}
         </Text>

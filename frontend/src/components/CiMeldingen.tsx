@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { type ConceptDetail, useConceptMeldingen } from '../api/git';
+import { problemCount, tipCount } from '../lib/suggestions/count';
 import { type TodoGroup, type TodoItem, todoGroups } from '../lib/meldingen';
 
 const MAX_SUGGESTIONS = 5;
@@ -75,7 +76,7 @@ function Page({ group }: { group: TodoGroup }) {
       </List>
       {suggestions.length > MAX_SUGGESTIONS && (
         <Button variant="subtle" size="compact-xs" mt={4} onClick={() => setAll((v) => !v)}>
-          {all ? 'Minder tonen' : `Alle ${suggestions.length} suggesties tonen`}
+          {all ? 'Minder tonen' : `Alle ${tipCount(suggestions.length)} tonen`}
         </Button>
       )}
     </section>
@@ -83,9 +84,9 @@ function Page({ group }: { group: TodoGroup }) {
 }
 
 function summary(blockers: number, suggestions: number): string {
-  const tips = `${suggestions} ${suggestions === 1 ? 'suggestie houdt' : 'suggesties houden'} publiceren niet tegen.`;
+  const tips = `${tipCount(suggestions)} ${suggestions === 1 ? 'houdt' : 'houden'} publiceren niet tegen.`;
   if (!blockers) return tips;
-  const first = `Los eerst ${blockers} ${blockers === 1 ? 'punt' : 'punten'} op om te kunnen publiceren.`;
+  const first = `Los eerst ${problemCount(blockers)} op om te kunnen publiceren.`;
   return suggestions ? `${first} ${tips}` : first;
 }
 

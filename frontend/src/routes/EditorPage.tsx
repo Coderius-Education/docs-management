@@ -9,7 +9,7 @@ import {
   Text,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconBulb, IconHistory } from '@tabler/icons-react';
+import { IconHistory } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -817,12 +817,6 @@ function EditorSession({
                 opened={panel.open && panel.tab === 'suggesties'}
                 onClick={() => panel.toggle('suggesties')}
                 className="editor-suggestions-button"
-                leftSection={<IconBulb size={14} aria-hidden />}
-                rightSection={
-                  <span aria-hidden className="editor-suggestions-count">
-                    {suggestions.suggestions.length}
-                  </span>
-                }
               />
             )
           }

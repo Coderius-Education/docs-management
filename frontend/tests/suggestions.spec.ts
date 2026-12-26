@@ -165,7 +165,7 @@ test('findings of the check move with the text and leave when it changes', async
   await page.goto(address);
   await expect(page.locator('.suggestie-blokkeert')).toHaveText('De tweede regel.');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: '2 suggesties' }).click();
+  await page.getByRole('button', { name: '1 probleem · 1 suggestie', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Eerst oplossen' })).toContainText('Codeblok werkt niet');
   await expect(page.getByText('Los bericht')).toBeVisible();
   await page.locator('.ProseMirror').getByText('De tweede regel.').click();
@@ -175,6 +175,37 @@ test('findings of the check move with the text and leave when it changes', async
   await expect(page.locator('.ProseMirror')).toContainText('De tweede regelx.');
   await expect(page.locator('.suggestie-blokkeert')).toHaveCount(0);
   await expect(page.getByRole('region', { name: /vorige controle/ })).toContainText('Codeblok werkt niet');
+});
+
+test('the counter tells problems and suggestions apart, on one line at every width', async ({ page }) => {
+  await mockLesson(page, 'Dat is eigenlijk zo, en eigenlijk niet.\n\nDe tweede regel.\n\nDe derde regel.\n', {
+    findings: [3, 5].map((line) => ({
+      check: 'python', level: 'error', title: 'Codeblok werkt niet', message: 'Regel klopt niet', line,
+    })),
+  });
+  await page.goto(address);
+  const counter = page.getByRole('button', { name: '2 problemen · 2 suggesties', exact: true });
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1366, 1440, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(counter).toBeVisible();
+    const { height, text, title, overflow } = await counter.evaluate((button) => {
+      const visible = [...button.querySelectorAll('.mantine-Button-label, .editor-suggestions-count')]
+        .filter((part) => part.getBoundingClientRect().width > 1)
+        .map((part) => part.textContent);
+      return {
+        height: button.getBoundingClientRect().height,
+        text: visible.join('|'),
+        title: document.querySelector('.editor-toolbar-title')!.getBoundingClientRect().width,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect({ width, height, overflow }).toEqual({ width, height: 30, overflow: 0 });
+    expect(['22', '2 problemen · 2 suggesties']).toContain(text);
+    expect(title).toBeGreaterThan(120);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await counter.click();
+  await expect(page.getByRole('dialog').getByText('2 problemen · 2 suggesties')).toBeVisible();
 });
 
 test('works from the keyboard, in the text and from the list', async ({ page }) => {
@@ -319,13 +350,13 @@ test('a line number on a page that cannot be read opens the source with the reas
   await expect(page.locator('.cm-content')).toBeVisible();
   await expect(card(page)).toContainText('De site kan deze tekst niet lezen');
   // The build stumbles over the same place; that is one problem, not two.
-  await expect(page.getByRole('button', { name: '1 suggestie', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 probleem', exact: true })).toBeVisible();
 });
 
 test('a problem with its own notice or field is not marked a second time', async ({ page }) => {
   await mockLesson(page, '---\npagination_prev: ""\n---\n\nBoven.\n\n![Schema](blob:weg)\n\n<Los>\n\n![Foto](blob:ook)\n\n</Los>\n');
   await page.goto(address);
-  await page.getByRole('button', { name: '3 suggesties' }).click();
+  await page.getByRole('button', { name: '3 problemen', exact: true }).click();
   await expect(page.locator('.image-problem')).toHaveCount(2);
   await expect(page.locator('.suggestie-blokkeert')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Moet opgelost/ })).toHaveCount(0);

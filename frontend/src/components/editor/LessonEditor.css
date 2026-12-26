@@ -329,8 +329,17 @@ span.image-problem button {
     overflow: hidden;
     clip-path: inset(50%);
   }
+  .editor-suggestions-button .mantine-Button-section[data-position='left'] {
+    display: none;
+  }
+  .editor-suggestions-count,
+  .editor-suggestions-count > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
   .editor-suggestions-count {
-    display: inline;
+    gap: 8px;
   }
 }
 @media (max-width: 36em) {

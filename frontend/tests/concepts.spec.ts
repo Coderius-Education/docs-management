@@ -319,7 +319,7 @@ test('a failed check explains what to fix first and links to the line in the les
   await expect(page.getByRole('status').filter({ hasText: 'Niet gelukt: Cursus python bouwen.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeDisabled();
   await expect(todo(page)).toContainText(
-    'Los eerst 1 punt op om te kunnen publiceren. 1 suggestie houdt publiceren niet tegen.',
+    'Los eerst 1 probleem op om te kunnen publiceren. 1 suggestie houdt publiceren niet tegen.',
   );
   // Found in the build log: no file, but it stays visible and is the first thing to do.
   const groups = todo(page).getByRole('region');
@@ -384,7 +384,7 @@ test('text findings are shown as blocking when the server names their check', as
   };
   await page.goto('/concepten/9');
   await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeDisabled();
-  await expect(todo(page)).toContainText('Los eerst 1 punt op om te kunnen publiceren.');
+  await expect(todo(page)).toContainText('Los eerst 1 probleem op om te kunnen publiceren.');
   await expect(todo(page)).toContainText('Eerst oplossen');
   await expect(todo(page)).not.toContainText('suggestie');
 });
