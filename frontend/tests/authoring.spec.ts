@@ -361,13 +361,14 @@ test('prevents publishing temporary image URLs pasted into source', async ({
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   await page.getByText('Broncode', { exact: true }).click();
   await fillSource(page, '![Local](blob:browser-only)');
-  await expect(page.locator('.editor-notice')).toContainText(
-    'tijdelijk of heeft een ongeldig adres',
-  );
-  await expect(
-    page.getByRole('button', { name: 'Vervang een afbeelding', exact: true }),
-  ).toBeVisible();
   await expect(saveButton(page)).toBeDisabled();
+  await expect(page.locator('.suggestie-blokkeert').first()).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Vervang een afbeelding', exact: true })
+    .click();
+  await expect(page.locator('.suggestie-kaart')).toContainText(
+    'De afbeelding heeft een tijdelijk of ongeldig adres.',
+  );
 });
 
 test('opens a real Python lesson without producing a diff on view switches', async ({

@@ -1,33 +1,11 @@
-import { Alert, Anchor, Badge, Button, Group, List, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Badge, Button, Group, List, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import {
-  type CiMelding,
-  type ConceptDetail,
-  useConceptMeldingen,
-  useConcepts,
-} from '../api/git';
-import { checkLabel, meldingenVoor } from '../lib/concepts';
-import { meldingTitel, type TodoGroup, type TodoItem, todoGroups } from '../lib/meldingen';
+import { type ConceptDetail, useConceptMeldingen } from '../api/git';
+import { type TodoGroup, type TodoItem, todoGroups } from '../lib/meldingen';
 
 const MAX_SUGGESTIONS = 5;
-
-export function MeldingRegel({ melding }: { melding: CiMelding }) {
-  const title = meldingTitel(melding);
-  return (
-    <div style={{ minWidth: 0 }}>
-      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-        {!melding.message.startsWith(title) && <b>{title}: </b>}
-        {melding.message}
-      </Text>
-      <Text size="xs" c="dimmed">
-        {checkLabel(melding.check)}
-        {melding.line ? `, regel ${melding.line}` : ''}
-      </Text>
-    </div>
-  );
-}
 
 function Item({ item, page }: { item: TodoItem; page: string }) {
   const title = (
@@ -158,43 +136,5 @@ export function CiMeldingen({ concept }: { concept: ConceptDetail }) {
         <Page key={group.key} group={group} />
       ))}
     </Stack>
-  );
-}
-
-/** In the editor: what the check of this concept found in the open file. */
-export function FileMeldingen({
-  site,
-  scope,
-  path,
-  branch,
-}: {
-  site: string;
-  scope: string;
-  path: string;
-  branch: string;
-}) {
-  const { data: concepts } = useConcepts('open', false);
-  const concept = branch === 'main' ? undefined : concepts?.find((c) => c.branch === branch);
-  const { data } = useConceptMeldingen(concept?.number, concept?.head_sha);
-  const meldingen = meldingenVoor(data?.meldingen ?? [], site, scope, path);
-  if (!concept || meldingen.length === 0) return null;
-  const errors = meldingen.some((m) => m.level === 'error');
-  return (
-    <Alert
-      color={errors ? 'red' : 'yellow'}
-      title={`De controle van het concept meldt ${meldingen.length} ${meldingen.length === 1 ? 'punt' : 'punten'} in dit bestand`}
-    >
-      <Stack gap="xs">
-        {meldingen.map((m, i) => (
-          <MeldingRegel key={i} melding={m} />
-        ))}
-        <Text size="xs" c="dimmed">
-          Na opslaan controleert het concept opnieuw.{' '}
-          <Anchor component={Link} to={`/concepten/${concept.number}`} size="xs">
-            Naar het concept
-          </Anchor>
-        </Text>
-      </Stack>
-    </Alert>
   );
 }

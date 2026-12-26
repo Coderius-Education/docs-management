@@ -68,7 +68,6 @@ import {
   type ReactCodeMirrorRef,
 } from '../components/editor/RawEditor';
 import { SaveModal } from '../components/SaveModal';
-import { FileMeldingen } from '../components/CiMeldingen';
 import { joinFrontmatter, splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
 import {
@@ -77,9 +76,15 @@ import {
   writeRecovery,
   clearRecovery,
 } from '../lib/authoring/session';
-import { findImageProblems } from '../lib/authoring/assets';
+import { findImageProblems, type ImageProblem } from '../lib/authoring/assets';
+import { propertySchema } from '../lib/authoring/properties';
+import { lineRange } from '../lib/suggestions/edits';
 import { parseLesson } from '../lib/authoring/document';
-import { pageProblem, pageTitle } from '../lib/authoring/pageProblem';
+import {
+  pageProblem,
+  pageTitle,
+  settingAt,
+} from '../lib/authoring/pageProblem';
 import type { Range } from '../lib/authoring/syntax';
 import {
   afterSave,
@@ -335,6 +340,7 @@ function EditorSession({
     <SettingProblemMark count={settingKeys.length} />
   ) : undefined;
   const images = useMemo(() => findImageProblems(split.body), [split.body]);
+  const bodyStart = content.length - split.body.length;
   const dirty = content !== baseline.content;
 
   function go(
@@ -365,21 +371,41 @@ function EditorSession({
       },
     );
   }
+  /** Shows why, at the place itself; the cursor stays in the source. */
+  function explain(source: Suggestion['source'], from?: number) {
+    const found = suggestions.suggestions.find(
+      (item) =>
+        item.source === source &&
+        item.range &&
+        (from === undefined || item.range.from === from),
+    );
+    if (found) suggestions.open(found.id, { focus: false });
+  }
+  function goToProblem() {
+    goToSource(problem?.line);
+    explain('syntax');
+  }
   const clearSettingFocus = useCallback(() => setSettingFocus(undefined), []);
   function goToSetting(key: string) {
     panel.show('instellingen');
     setSettingFocus({ key });
   }
-  function goToImage() {
-    const [image] = images;
+  function imageNoticeOf(image: ImageProblem) {
+    return [
+      ...(page.current?.querySelectorAll<HTMLElement>(
+        `.${IMAGE_PROBLEM_CLASS}`,
+      ) ?? []),
+    ].find((notice) => notice.dataset.url === image.url);
+  }
+  function goToImage(image: ImageProblem) {
     if (mode === 'raw') {
-      const offset = content.length - split.body.length;
-      goToSource({ from: image.from + offset, to: image.to + offset });
+      goToSource({ from: image.from + bodyStart, to: image.to + bodyStart });
+      explain('afbeelding', image.from + bodyStart);
       return;
     }
     setMode('visual');
     go(
-      () => page.current?.querySelector<HTMLElement>(`.${IMAGE_PROBLEM_CLASS}`),
+      () => imageNoticeOf(image),
       (element) =>
         element.querySelector('button')?.focus({ preventScroll: true }),
     );
@@ -397,7 +423,7 @@ function EditorSession({
           ? `Regel ${problem.line} is niet te lezen`
           : 'Instellingen niet te lezen',
         message: problem.message,
-        onGo: () => goToSource(problem.line),
+        onGo: goToProblem,
       };
     if (settingKeys.length)
       return {
@@ -414,7 +440,7 @@ function EditorSession({
           images.length === 1
             ? 'Vervang een afbeelding'
             : `Vervang ${images.length} afbeeldingen`,
-        onGo: goToImage,
+        onGo: () => goToImage(images[0]),
       };
     return undefined;
   }
@@ -618,6 +644,7 @@ function EditorSession({
     return () => window.removeEventListener('keydown', keydown);
   }, []);
   const [params] = useSearchParams();
+  const line = Number(params.get('regel')) || undefined;
   const suggestions = useSuggestions({
     content,
     onChange: setContent,
@@ -625,7 +652,7 @@ function EditorSession({
     scope,
     path,
     branch: baseline.branch,
-    line: Number(params.get('regel')) || undefined,
+    line,
     enabled: !recovery,
   });
   function openSuggestion(suggestion: Suggestion) {
@@ -635,8 +662,49 @@ function EditorSession({
     }
     // A drawer covers the text the suggestion is about.
     if (panel.drawer) panel.close();
-    if (mode === 'preview') setMode(problem ? 'raw' : 'visual');
+    const image =
+      suggestion.source === 'afbeelding' &&
+      images.find((item) => item.from + bodyStart === suggestion.range?.from);
+    if (
+      image &&
+      mode !== 'raw' &&
+      (mode === 'preview' || imageNoticeOf(image))
+    ) {
+      goToImage(image);
+      return false;
+    }
+    return suggestion.range ? showPlace(suggestion.range) : undefined;
   }
+  /** False when the place is a setting; otherwise the text on screen contains it. */
+  function showPlace(range: Range): boolean {
+    if (mode === 'raw') return true;
+    const inSettings = range.from < bodyStart;
+    const setting =
+      inSettings && !split.error && scope !== 'metadata'
+        ? settingAt(content, range.from)
+        : undefined;
+    if (setting && propertySchema(kind).some(({ key }) => key === setting)) {
+      goToSetting(setting);
+      return false;
+    }
+    const onlyInSource =
+      inSettings ||
+      scope === 'metadata' ||
+      !!problem ||
+      lesson?.blocks.some(
+        (block) =>
+          block.kind === 'imports' &&
+          range.from - bodyStart < block.to &&
+          range.to - bodyStart > block.from,
+      );
+    setMode(onlyInSource ? 'raw' : 'visual');
+    return true;
+  }
+  const choosing = !!recovery;
+  useEffect(() => {
+    const range = line && !choosing ? lineRange(content, line) : undefined;
+    if (range) showPlace(range);
+  }, [line, choosing]);
   const siteInfo = sites?.find((s) => s.slug === site);
   const previewOrigin = previews?.find(
     (p) => p.site === site && p.branch === baseline.branch,
@@ -667,11 +735,7 @@ function EditorSession({
       />
     );
   const sourceButton = problem && (
-    <Button
-      size="compact-sm"
-      variant="light"
-      onClick={() => goToSource(problem.line)}
-    >
+    <Button size="compact-sm" variant="light" onClick={goToProblem}>
       {mode !== 'raw'
         ? 'Broncode openen'
         : problem.line
@@ -687,7 +751,9 @@ function EditorSession({
   );
   const settings =
     scope === 'metadata' || recovery ? undefined : split.error ? (
-      problemNotice
+      <Text size="sm" c="dimmed">
+        De instellingen verschijnen weer zodra de broncode klopt.
+      </Text>
     ) : (
       <FrontmatterForm
         kind={kind}
@@ -764,12 +830,6 @@ function EditorSession({
           focus={focus}
           onToggleFocus={toggleFocus}
         />
-        <FileMeldingen
-          site={site}
-          scope={scope}
-          path={path}
-          branch={baseline.branch}
-        />
         {storageError && <EditorNotice>{storageError}</EditorNotice>}
         {recovery && (
           <Paper
@@ -834,27 +894,10 @@ function EditorSession({
                   preview
                 ) : mode === 'raw' ? (
                   <Stack gap="xs">
-                    {problemNotice}
-                    {images.length > 0 && (
-                      <EditorNotice
-                        actions={
-                          <Button
-                            size="compact-sm"
-                            variant="light"
-                            onClick={goToImage}
-                          >
-                            Naar de afbeelding
-                          </Button>
-                        }
-                      >
-                        {images.length === 1
-                          ? 'Eén afbeelding is tijdelijk of heeft een ongeldig adres.'
-                          : `${images.length} afbeeldingen zijn tijdelijk of hebben een ongeldig adres.`}{' '}
-                        Gebruik een afbeelding uit de cursus of een https-adres.
-                      </EditorNotice>
-                    )}
+                    {scope === 'metadata' && problemNotice}
                     <RawEditor
                       ref={raw}
+                      withSuggestions
                       value={content}
                       onChange={setContent}
                     />
@@ -882,6 +925,7 @@ function EditorSession({
                       }}
                       site={site}
                       value={split.body}
+                      offset={bodyStart}
                       onChange={(body) =>
                         setContent(
                           joinFrontmatter(split, split.frontmatter, body),

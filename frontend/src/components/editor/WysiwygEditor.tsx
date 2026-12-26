@@ -2,8 +2,10 @@ import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 import './WysiwygEditor.css';
 import { Crepe, CrepeFeature } from '@milkdown/crepe';
-import { serializerCtx, editorViewCtx } from '@milkdown/kit/core';
-import { Plugin } from '@milkdown/kit/prose/state';
+import { parserCtx, serializerCtx, editorViewCtx } from '@milkdown/kit/core';
+import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
+import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
+import { indentPlugin } from '@milkdown/kit/plugin/indent';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import {
   imageSchema,
@@ -19,7 +21,12 @@ import {
 import { imageNotice } from './imageNotice';
 import type { Cut } from '../../lib/authoring/insertion';
 import type { RequestSiteLink } from './SiteLinkPicker';
-import { $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
+import type { Suggestion } from '../../lib/suggestions/types';
+import { createPlaceFinder } from '../../lib/suggestions/visibleText';
+import { SuggestionMarkers } from '../suggestions/BlockSuggestions';
+import { ID_ATTRIBUTE, markAttributes, markedIds, openMark, opensCard, TARGET_ID } from '../suggestions/marks';
+import { useSuggestionsContext } from '../suggestions/SuggestionsContext';
+import { $node, $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
 import { Alert, Loader } from '@mantine/core';
 import {
   forwardRef,
@@ -31,6 +38,31 @@ import {
 
 const SITE_LINK_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img"><title>Link naar pagina</title><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M10 13.5l1.5 1.5l3-3"/></svg>';
+
+/** Underlines live next to the document, so the saved Markdown never sees them. */
+const underlines = new PluginKey<DecorationSet>('suggesties');
+
+/** Changes only what differs, so the cursor and the other underlines stay. */
+function showMarkdown(ctx: Ctx, markdown: string) {
+  const view = ctx.get(editorViewCtx);
+  const next = ctx.get(parserCtx)(markdown);
+  if (!next) return;
+  const { doc, tr } = view.state;
+  const start = doc.content.findDiffStart(next.content);
+  const end = doc.content.findDiffEnd(next.content);
+  if (start === null || !end) return;
+  const overlap = Math.max(0, start - Math.min(end.a, end.b));
+  try {
+    tr.replace(start, end.a + overlap, next.slice(start, end.b + overlap));
+    if (tr.doc.eq(next)) {
+      view.dispatch(tr);
+      return;
+    }
+  } catch {
+    // The difference crosses blocks in a way that does not fit.
+  }
+  replaceAll(markdown)(ctx);
+}
 
 export interface MarkdownHandle {
   insert: (text: string) => void;
@@ -45,8 +77,10 @@ export const WysiwygEditor = forwardRef<
     assetContext?: AssetContext;
     /** Zet de knop 'Link naar pagina' in de selectiewerkbalk. */
     onSiteLink?: RequestSiteLink;
+    /** Where `value` starts in the full file; without it there are no underlines. */
+    offset?: number;
   }
->(function WysiwygEditor({ value, onChange, assetContext = {}, onSiteLink }, ref) {
+>(function WysiwygEditor({ value, onChange, assetContext = {}, onSiteLink, offset }, ref) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<Crepe | null>(null);
   const latest = useRef({ value, onChange, onSiteLink });
@@ -67,6 +101,10 @@ export const WysiwygEditor = forwardRef<
   ]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const context = useSuggestionsContext();
+  const suggestions = useRef(context);
+  suggestions.current = context;
+  const [unplaced, setUnplaced] = useState<string[]>([]);
   useImperativeHandle(
     ref,
     () => ({
@@ -186,10 +224,40 @@ export const WysiwygEditor = forwardRef<
         uploader: async () => [],
       })),
     );
+    // Tab typt geen spaties: waar lijst of tabel er niets mee doet, gaat de focus
+    // verder. Na Escape gebeurt dat overal; in codeblokken regelt CodeMirror dat.
+    void crepe.editor.remove(indentPlugin);
+    let leaving = false;
+    crepe.editor.use(
+      $prose(
+        () =>
+          new Plugin({
+            props: {
+              attributes: {
+                'aria-description': 'Druk op Escape en daarna op Tab om de tekst te verlaten.',
+              },
+              handleDOMEvents: {
+                // Blijft gelden bij meer keer Tab: een tabel heeft eigen knoppen.
+                keydown(_view, event) {
+                  if (event.key === 'Tab') return leaving;
+                  if (event.key !== 'Shift') leaving = event.key === 'Escape';
+                  return false;
+                },
+                mousedown() {
+                  leaving = false;
+                  return false;
+                },
+              },
+            },
+          }),
+      ),
+    );
     // Milkdown schrijft een lege alinea als `<br />`. Voor MDX is dat JSX, en
     // dan wordt de hele lijst eromheen een bronblok.
-    crepe.editor.use(
-      paragraphSchema.extendSchema((prev) => (ctx) => {
+    // Niet met extendSchema: dat zet de alinea achter de kop in het schema, en
+    // dan maakt Enter een kop.
+    crepe.editor.config((ctx) =>
+      ctx.update(paragraphSchema.key, (prev) => (ctx) => {
         const base = prev(ctx);
         return {
           ...base,
@@ -201,6 +269,25 @@ export const WysiwygEditor = forwardRef<
           },
         };
       }),
+    );
+    // Zonder tekst blijft er dan niets over, en Milkdown kan een document zonder
+    // `children` niet wegschrijven.
+    crepe.editor.use(
+      $node('doc', () => ({
+        content: 'block+',
+        parseMarkdown: {
+          match: ({ type }) => type === 'root',
+          runner: (state, node, type) => {
+            state.injectRoot(node, type);
+          },
+        },
+        toMarkdown: {
+          match: (node) => node.type.name === 'doc',
+          runner: (state, node) => {
+            state.openNode('root', undefined, { children: [] }).next(node.content);
+          },
+        },
+      })),
     );
     crepe.editor.use(
       $view(imageSchema.node, () => (node) => {
@@ -267,6 +354,39 @@ export const WysiwygEditor = forwardRef<
           }),
       ),
     );
+    crepe.editor.use(
+      $prose(
+        () =>
+          new Plugin<DecorationSet>({
+            key: underlines,
+            state: {
+              init: () => DecorationSet.empty,
+              apply: (tr, old) =>
+                (tr.getMeta(underlines) as DecorationSet | undefined) ?? old.map(tr.mapping, tr.doc),
+            },
+            props: {
+              decorations: (state) => underlines.getState(state),
+              handleDOMEvents: {
+                click(_view, event) {
+                  openMark(suggestions.current, markedIds(event.target), { focus: false });
+                  return false;
+                },
+              },
+              handleKeyDown(view, event) {
+                if (!opensCard(event)) return false;
+                const { head } = view.state.selection;
+                const ids = underlines
+                  .getState(view.state)!
+                  .find(head, head)
+                  .map((mark) => mark.spec.id as string);
+                if (!openMark(suggestions.current, ids, { focus: true })) return false;
+                event.preventDefault();
+                return true;
+              },
+            },
+          }),
+      ),
+    );
     const creation = crepe
       .create()
       .then(() => {
@@ -291,12 +411,50 @@ export const WysiwygEditor = forwardRef<
     if (!instance.current || received.current === value) return;
     syncing.current = true;
     try {
-      instance.current.editor.action(replaceAll(value));
+      instance.current.editor.action((ctx) => showMarkdown(ctx, value));
       received.current = value;
     } finally {
       syncing.current = false;
     }
   }, [value, ready]);
+
+  const inside = (range?: { from: number; to: number }) =>
+    offset !== undefined && !!range && range.from < offset + value.length && range.to > offset;
+  // An image that cannot be kept already has its own notice in the text.
+  const items: Suggestion[] =
+    context?.suggestions.filter((item) => item.source !== 'afbeelding' && inside(item.range)) ?? [];
+  const target = inside(context?.target ?? undefined) ? context!.target : null;
+  const signature = `${context?.version}:${items.map((item) => item.id).join()}`;
+  useEffect(() => {
+    if (!instance.current || offset === undefined || !context) return;
+    instance.current.editor.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const { doc, tr } = view.state;
+      const marked = [
+        ...items.map((item) => ({
+          id: item.id,
+          range: item.range!,
+          attributes: markAttributes(item),
+        })),
+        ...(target
+          ? [{ id: TARGET_ID, range: target, attributes: { [ID_ATTRIBUTE]: TARGET_ID } }]
+          : []),
+      ];
+      const find = marked.length ? createPlaceFinder(value, doc) : null;
+      const lost: string[] = [];
+      const placed = marked.flatMap(({ id, range, attributes }) => {
+        const places = find?.({ from: range.from - offset, to: range.to - offset }) ?? [];
+        if (!places.length) lost.push(id);
+        // An element of its own, or overlapping underlines end up as one.
+        return places.map(({ from, to }) =>
+          Decoration.inline(from, to, { nodeName: 'span', ...attributes }, { id }),
+        );
+      });
+      if (placed.length || underlines.getState(view.state)?.find().length)
+        view.dispatch(tr.setMeta(underlines, DecorationSet.create(doc, placed)).setMeta('addToHistory', false));
+      setUnplaced((known) => (known.join() === lost.join() ? known : lost));
+    });
+  }, [signature, target, ready]);
   return (
     <div className="markdown-region">
       {!ready && !error && <Loader size="xs" aria-label="Editor laden" />}
@@ -306,6 +464,8 @@ export const WysiwygEditor = forwardRef<
         </Alert>
       )}
       <div ref={container} />
+      {unplaced.includes(TARGET_ID) && <span {...{ [ID_ATTRIBUTE]: TARGET_ID }}>{'\u200B'}</span>}
+      <SuggestionMarkers items={items.filter((item) => unplaced.includes(item.id))} />
     </div>
   );
 });

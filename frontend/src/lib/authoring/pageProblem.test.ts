@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitFrontmatter } from '../frontmatter';
 import { parseLesson } from './document';
-import { pageProblem, pageTitle } from './pageProblem';
+import { pageProblem, pageTitle, settingAt } from './pageProblem';
 
 function check(content: string) {
   const split = splitFrontmatter(content);
@@ -29,4 +29,11 @@ describe('pageTitle', () => {
     expect(pageTitle({}, tree('Intro\n\n# Kop met `code`'), 'a.mdx')).toBe('Kop met code');
     expect(pageTitle({}, tree('## Tussenkop'), 'h1/02-mijn-les.mdx')).toBe('Mijn les');
   });
+});
+
+it('knows which setting a place in the frontmatter belongs to', () => {
+  const content = '---\ntitle: Les\ntags:\n  - een\n---\n\nnaam: tekst';
+  expect(settingAt(content, content.indexOf('Les'))).toBe('title');
+  expect(settingAt(content, content.indexOf('een'))).toBe('tags');
+  expect(settingAt(content, 0)).toBeUndefined();
 });

@@ -51,3 +51,14 @@ export function pageTitle(
   );
   return (heading && textContent(heading).trim()) || friendlyName(path);
 }
+
+/** The page setting that the text at `offset`, somewhere in the frontmatter, belongs to. */
+export function settingAt(content: string, offset: number): string | undefined {
+  const end = content.indexOf('\n', offset);
+  return content
+    .slice(0, end < 0 ? undefined : end)
+    .split('\n')
+    .reverse()
+    .map((line) => line.match(/^([\w-]+)\s*:/)?.[1])
+    .find(Boolean);
+}

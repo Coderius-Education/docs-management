@@ -14,6 +14,36 @@ importers:
       '@codemirror/lang-markdown':
         specifier: ^6.5.0
         version: 6.5.0
+      '@cspell/dict-companies':
+        specifier: ^3.2.15
+        version: 3.2.15
+      '@cspell/dict-css':
+        specifier: ^4.1.4
+        version: 4.1.4
+      '@cspell/dict-en_us':
+        specifier: ^4.4.46
+        version: 4.4.46
+      '@cspell/dict-filetypes':
+        specifier: ^3.0.19
+        version: 3.0.19
+      '@cspell/dict-html':
+        specifier: ^4.0.17
+        version: 4.0.17
+      '@cspell/dict-nl-nl':
+        specifier: ^2.4.3
+        version: 2.4.3
+      '@cspell/dict-node':
+        specifier: ^5.0.10
+        version: 5.0.10
+      '@cspell/dict-python':
+        specifier: ^4.5.5
+        version: 4.5.5
+      '@cspell/dict-software-terms':
+        specifier: ^5.4.16
+        version: 5.4.16
+      '@cspell/dict-typescript':
+        specifier: ^3.2.4
+        version: 3.2.4
       '@mantine/core':
         specifier: ^7.17.0
         version: 7.17.8(@mantine/hooks@7.17.8(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -44,6 +74,9 @@ importers:
       acorn:
         specifier: ^8.16.0
         version: 8.16.0
+      cspell-trie-lib:
+        specifier: ^10.7.0
+        version: 10.7.0(@cspell/cspell-types@10.7.0)
       diff:
         specifier: ^9.0.0
         version: 9.0.0
@@ -281,6 +314,43 @@ packages:
 
   '@codemirror/view@6.43.1':
     resolution: {integrity: sha512-+BIjw/AG3tDQ4pJgTLPYdAW25eDE66YsvM4LKyVPgGzVgZ4a9Wj1SRX8kPVKgBDdPt8oHtZ15F0qx7p0oOHdHw==}
+
+  '@cspell/cspell-types@10.7.0':
+    resolution: {integrity: sha512-XT6NhG8wr3vT9XB2j3qZ6Ki5jUY+zGyVY/3iFUREzjVdxpkyA755N3G8sYa5EOtfzq3SCEIotA2buGgNYzaKhQ==}
+    engines: {node: '>=22.18.0'}
+
+  '@cspell/dict-companies@3.2.15':
+    resolution: {integrity: sha512-v6haYDyoK3qDJZ948MdmGeteM3/cXh0F91kW8N++ALoDHa36I8AuS37XNpLFxrgUwR+7zRJIl3EP9CqjIBxwmA==}
+
+  '@cspell/dict-css@4.1.4':
+    resolution: {integrity: sha512-loiu2Pi0EVjmKTqutfB6J7QYEjYYYLPiLJ/krjELE+rx8iMdT3qzRoX2TwU2r1qGBcYLhJ2v59Yq8X87kaNzmQ==}
+
+  '@cspell/dict-data-science@2.0.18':
+    resolution: {integrity: sha512-0oXBakdUlfscp16KId9d7YYh5Pz+C9fArgjneLjerKaKqDXuQN8byDfi8t36rMyptdFz11mnmHjKr7RuT054LA==}
+
+  '@cspell/dict-en_us@4.4.46':
+    resolution: {integrity: sha512-oXrOpqA/ZOOFmYvziz1X7Rv2qLrHxkGly5gEd9IRcUX53hdfZiHyzoLtCTgQJLWR5X0rQma1r752XBiwLszXEA==}
+
+  '@cspell/dict-filetypes@3.0.19':
+    resolution: {integrity: sha512-ITW7RMCx0iiT0qoE3NsLSRh20E670ISP6CJ8u3lmOqyQvMpKlxygmikXfPKKMd7vub93Qp0iyR87BTZP1OGqAg==}
+
+  '@cspell/dict-html@4.0.17':
+    resolution: {integrity: sha512-qY/4BGy9sDQj2CUwIikAYAS81Xx5YmWeM1jKpSM+5GoyLpL1BPRxlDYvCgdfsR2rohUUNPHoQpRDbEYQD6vOQA==}
+
+  '@cspell/dict-nl-nl@2.4.3':
+    resolution: {integrity: sha512-cGXElyFmo40Ps/odNsgg9lIvjRMTqb87qwc8vO6tg+noKzXiYybyWVpEOenLmKvwkfObpqXFlUvk+3aLG+sNlQ==}
+
+  '@cspell/dict-node@5.0.10':
+    resolution: {integrity: sha512-8PJqftH3RDgdt5oyBPJehX4GuS+gP/t1Jyul3tIX+Qohdww+e26Q6nr8Pq/FDWUujujh+as2jWe71X6QLDp2cw==}
+
+  '@cspell/dict-python@4.5.5':
+    resolution: {integrity: sha512-khgOJ+5WBT+MQnvvSJBfNKJZM2v95BCuMq99skEc6BwChv81I0kD/sZ5HMM7Mmn1UIEvfyypZb2J6HayOeeN7g==}
+
+  '@cspell/dict-software-terms@5.4.16':
+    resolution: {integrity: sha512-SvD4j6rmSG7NNQB4ZL/sooDmTkLl5+mGGFLPBUuhJ+krI7H+Bj5EqKT00iJCyPptbIcbulvBHuGJZpwnlwhpHg==}
+
+  '@cspell/dict-typescript@3.2.4':
+    resolution: {integrity: sha512-UlY+cXwYIeOF0BAloqBefqsg0/m87hg+gJ7w0MFJhAHSSpqqsK3l1RcvqCa651F/9zC4JVipzjcljxGgky8oEQ==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -1041,6 +1111,12 @@ packages:
 
   crelt@1.0.6:
     resolution: {integrity: sha512-VQ2MBenTq1fWZUH9DJNGti7kKv6EeAuYr3cLwxUWhIu1baTaXh4Ib5W2CqHVqib4/MqbYGJqiL3Zb8GJZr3l4g==}
+
+  cspell-trie-lib@10.7.0:
+    resolution: {integrity: sha512-I974rjJSZSPAjudNysEQFnD+/xrNwYOMXaQKKYi2PFuQVoFLO51luNZV+WX5x8i/FyoWEoL30BsH0SVVCKBjRA==}
+    engines: {node: '>=22.18.0'}
+    peerDependencies:
+      '@cspell/cspell-types': 10.7.0
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
@@ -2291,6 +2367,32 @@ snapshots:
       style-mod: 4.1.3
       w3c-keyname: 2.2.8
 
+  '@cspell/cspell-types@10.7.0': {}
+
+  '@cspell/dict-companies@3.2.15': {}
+
+  '@cspell/dict-css@4.1.4': {}
+
+  '@cspell/dict-data-science@2.0.18': {}
+
+  '@cspell/dict-en_us@4.4.46': {}
+
+  '@cspell/dict-filetypes@3.0.19': {}
+
+  '@cspell/dict-html@4.0.17': {}
+
+  '@cspell/dict-nl-nl@2.4.3': {}
+
+  '@cspell/dict-node@5.0.10': {}
+
+  '@cspell/dict-python@4.5.5':
+    dependencies:
+      '@cspell/dict-data-science': 2.0.18
+
+  '@cspell/dict-software-terms@5.4.16': {}
+
+  '@cspell/dict-typescript@3.2.4': {}
+
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
 
@@ -3230,6 +3332,10 @@ snapshots:
   cookie@1.1.1: {}
 
   crelt@1.0.6: {}
+
+  cspell-trie-lib@10.7.0(@cspell/cspell-types@10.7.0):
+    dependencies:
+      '@cspell/cspell-types': 10.7.0
 
   csstype@3.2.3: {}
 

@@ -360,7 +360,7 @@ test('errors that do not block publishing are suggestions, in readable words', a
   await page.goto('/concepten/9');
   await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeEnabled();
   await expect(todo(page)).toContainText('7 suggesties houden publiceren niet tegen.');
-  await expect(todo(page)).toContainText('Spreek de leerling aan met je');
+  await expect(todo(page)).toContainText('Schrijf je en jouw');
   await expect(todo(page)).not.toContainText('u-vorm');
   await expect(todo(page)).not.toContainText('Eerst oplossen');
   await expect(todo(page).getByText('Melding 7')).toHaveCount(0);

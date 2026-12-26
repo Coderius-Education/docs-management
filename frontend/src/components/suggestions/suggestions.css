@@ -1,0 +1,51 @@
+/* De streep verandert de regelhoogte niet, dus de tekst verspringt niet. */
+.suggestie {
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: light-dark(#7a9cc6, #6f93bf);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+  cursor: pointer;
+}
+.suggestie:hover {
+  background-color: light-dark(#e7f0fa, #25364a);
+  border-radius: 2px;
+}
+/* Ook zonder kleur te herkennen: een golf in plaats van een lijn. */
+.suggestie-blokkeert {
+  text-decoration-style: wavy;
+  text-decoration-color: light-dark(#d6336c, #f783ac);
+}
+@media (forced-colors: active) {
+  .suggestie {
+    text-decoration-color: LinkText;
+  }
+}
+.suggestie-blok {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.suggestie-lijst {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.suggestie-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.suggestie-item:last-child {
+  border-bottom: 0;
+}
+.suggestie-titel {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 4px;
+}
+.suggestie-titel:hover {
+  text-decoration: underline;
+}

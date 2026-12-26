@@ -13,6 +13,7 @@ export function imageNotice(url: string, alt: string): HTMLElement {
   const notice = document.createElement('span');
   notice.className = IMAGE_PROBLEM_CLASS;
   notice.contentEditable = 'false';
+  notice.dataset.url = url;
   const text = document.createElement('span');
   text.textContent = `${alt ? `Afbeelding ‘${alt}’` : 'Deze afbeelding'} staat alleen op jouw computer of heeft een ongeldig adres. Vervang of verwijder hem om te kunnen opslaan.`;
   notice.append(text);

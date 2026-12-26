@@ -6,29 +6,29 @@ import { checkLabel } from './concepts';
 export const REGEL_TITEL: Record<string, string> = {
   spelling: 'Onbekend woord',
   emoji: 'Emoji in de tekst',
-  'u-vorm': 'Spreek de leerling aan met je',
+  'u-vorm': 'Schrijf je en jouw',
   uitroepteken: 'Uitroepteken',
   'all-caps': 'Woord in hoofdletters',
-  'alt-tekst': 'Beschrijving bij de afbeelding',
+  'alt-tekst': 'Afbeelding zonder beschrijving',
   vulwoord: 'Vulwoord',
-  superlatief: 'Overdreven woord',
-  'formulaire-opener': 'Standaardzin aan het begin',
-  'lege-overgang': 'Overgang zonder inhoud',
-  'engels-opvulling': 'Engelse opvulling',
+  superlatief: 'Groot woord',
+  'formulaire-opener': 'Begin met de inhoud',
+  'lege-overgang': 'Lege overgang',
+  'engels-opvulling': 'Engels woord',
   passief: 'Lijdende vorm',
   'em-dash': 'Veel gedachtestreepjes',
   'vet-overdaad': 'Veel vetgedrukte tekst',
   'lange-zin': 'Lange zin',
-  'herhaalde-opening': 'Regels beginnen hetzelfde',
+  'herhaalde-opening': 'Steeds hetzelfde begin',
   samenvatting: 'Samenvatting aan het eind',
-  'leerling-vorm': 'Spreek de leerling direct aan',
+  'leerling-vorm': 'Schrijf je en jouw',
 };
 
 /** An unknown rule id falls back to the name of the check, so ids never reach the page. */
 export function meldingTitel(melding: Pick<CiMelding, 'title' | 'check'>): string {
   const title = melding.title.trim();
   if (Object.hasOwn(REGEL_TITEL, title)) return REGEL_TITEL[title];
-  if (!title || /^[a-z0-9]+([-_][a-z0-9]+)*$/.test(title)) return checkLabel(melding.check);
+  if (!title || /^[a-z0-9]+([-_/][a-z0-9]+)*$/.test(title)) return checkLabel(melding.check);
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 

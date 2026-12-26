@@ -81,14 +81,16 @@ async def _van_run(client: GitHubClient, run: dict) -> list[dict]:
             message = (a.get("message") or "").strip()
             if level is None or RUIS_RE.match(message):
                 continue
+            bestand = _bestand(a.get("path"))
             meldingen.append(
                 {
                     "check": run["name"],
                     "level": level,
                     "title": a.get("title") or "",
                     "message": message,
-                    "file": _bestand(a.get("path")),
-                    "line": a.get("start_line") if _bestand(a.get("path")) else None,
+                    "file": bestand,
+                    "line": a.get("start_line") if bestand else None,
+                    "column": a.get("start_column") if bestand else None,
                     "page": None,
                 }
             )
@@ -105,7 +107,14 @@ async def _van_run(client: GitHubClient, run: dict) -> list[dict]:
         except HTTPException:
             log = ""
         meldingen += [
-            {"check": run["name"], "level": "error", "file": None, "line": None, **m}
+            {
+                "check": run["name"],
+                "level": "error",
+                "file": None,
+                "line": None,
+                "column": None,
+                **m,
+            }
             for m in uit_log(log)
         ]
     return meldingen

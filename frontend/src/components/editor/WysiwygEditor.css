@@ -17,3 +17,8 @@
   --crepe-color-selected: #094771;
   --crepe-color-inline-area: #3a3a3a;
 }
+
+/* Onzichtbare tabelknoppen vangen anders de focus bij het verlaten met Tab. */
+.milkdown .milkdown-table-block .line-handle[data-show='false']:not(:hover) {
+  visibility: hidden;
+}

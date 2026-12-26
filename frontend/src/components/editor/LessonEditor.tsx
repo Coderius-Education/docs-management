@@ -51,6 +51,7 @@ import { InsertTargetContext, type InsertTarget } from './insertTarget';
 import { SiteLinkContext } from './SiteLinkPicker';
 import { WysiwygEditor, type MarkdownHandle } from './WysiwygEditor';
 import { RawEditor } from './RawEditor';
+import { BlockSuggestions } from '../suggestions/BlockSuggestions';
 import { ComponentFields } from './ComponentFields';
 import { CodeFields, HeadingFields } from './ContentFields';
 import { TabsFields } from './TabsFields';
@@ -68,7 +69,10 @@ const blockLabels: Partial<Record<LessonBlock['kind'], string>> = {
   code: 'Codevoorbeeld',
   heading: 'Kop',
 };
-/** A page without text still needs a place to type; imports alone are not visible. */
+/**
+ * A page without text still needs a place to type; imports alone are not visible.
+ * As a block, because the first letter would replace an editor of its own.
+ */
 function withTextBlock(blocks: LessonBlock[], end: number): LessonBlock[] {
   return blocks.some((block) => block.kind !== 'imports')
     ? blocks
@@ -89,6 +93,7 @@ export function LessonEditor({
   assetContext = {},
   onUploadImage,
   menu = 'inline',
+  offset,
 }: {
   value: string;
   site: string;
@@ -101,7 +106,11 @@ export function LessonEditor({
   onUploadImage?: (file: File) => Promise<string>;
   /** 'none': het menu 'Blok toevoegen' staat in de werkbalk van de pagina. */
   menu?: 'inline' | 'none';
+  /** Where `value` starts in the full file, to put suggestions in the text. */
+  offset?: number;
 }) {
+  const inFile = (at: number) =>
+    offset === undefined ? undefined : offset + at;
   const doc = useMemo(() => parseLesson(value, site), [value, site]);
   const imports = { ...inheritedImports, ...doc.imports };
   const active = useRef<number | null>(null);
@@ -335,6 +344,7 @@ export function LessonEditor({
                       else editors.current.delete(index);
                     }}
                     value={raw}
+                    offset={inFile(block.from)}
                     onChange={(text) => edit(block, text)}
                   />
                 ) : (
@@ -378,6 +388,7 @@ export function LessonEditor({
                             nested
                             site={site}
                             value={value.slice(item.body!.from, item.body!.to)}
+                            offset={inFile(item.body!.from)}
                             inheritedImports={imports}
                             assetContext={assetContext}
                             onUploadImage={onUploadImage}
@@ -463,6 +474,7 @@ export function LessonEditor({
                           assetContext={assetContext}
                           site={site}
                           value={value.slice(c.body.from, c.body.to)}
+                          offset={inFile(c.body.from)}
                           inheritedImports={imports}
                           onChange={(text) => {
                             onChange(updateContainer(value, block, text));
@@ -478,6 +490,16 @@ export function LessonEditor({
                         <ImageProblems source={raw} onAction={handleImage} />
                       </Stack>
                     )}
+                    <BlockSuggestions
+                      offset={offset}
+                      block={block}
+                      inner={
+                        c
+                          ? [c.body]
+                          : tabs?.items.flatMap((item) => item.body ?? [])
+                      }
+                      imagesShown={!code && !heading && !tabs && !model && !c}
+                    />
                   </div>
                 )}
               </div>
@@ -626,7 +648,12 @@ function ImageProblems({
     const { url } = problem;
     const alt = altOf(source, problem);
     return (
-      <Group key={index} gap="xs" className={IMAGE_PROBLEM_CLASS}>
+      <Group
+        key={index}
+        gap="xs"
+        className={IMAGE_PROBLEM_CLASS}
+        data-url={url}
+      >
         <Text size="sm">
           {alt ? `Afbeelding ‘${alt}’` : 'Een afbeelding'} staat alleen op jouw
           computer of heeft een ongeldig adres. Vervang of verwijder hem om te

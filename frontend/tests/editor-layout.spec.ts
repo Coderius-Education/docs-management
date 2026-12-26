@@ -251,7 +251,7 @@ test('a page with only imports still has a place to type', async ({ page }) => {
   await page.keyboard.type('Hallo daar');
   await expect(page.locator('.ProseMirror')).toHaveText('Hallo daar');
   await saveInConcept(page);
-  await expect(await source(page)).toHaveText(/^import A from '.\/a';.*Hallo daar$/);
+  await expect(await source(page)).toHaveText(/^import A from '.\/a';Hallo daar$/);
 });
 
 test('blocks are offered in named groups', async ({ page }) => {
@@ -328,6 +328,7 @@ test('an unreadable page says where and opens the source on that line', async ({
   await notice.getByRole('button', { name: 'Broncode openen' }).click();
   await expect(page.locator('.cm-content')).toBeFocused();
   await expect(page.locator('.cm-activeLine')).toHaveText('Een los <teken');
+  await expect(page.locator('.suggestie-kaart')).toContainText('Na < verwacht de site een onderdeel');
   await page.keyboard.press('End');
   for (let i = 0; i < 'los <teken'.length; i++) await page.keyboard.press('Backspace');
   await page.keyboard.type('gewoon teken');
