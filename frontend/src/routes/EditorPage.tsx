@@ -8,8 +8,10 @@ import {
   Stack,
   Text,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { IconHistory } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useBlocker,
   useLocation,
@@ -18,25 +20,54 @@ import {
   useSearchParams,
 } from 'react-router';
 import { pageKey, useMe, usePage, useSites, usePreviews } from '../api/hooks';
-import { uploadImage, useConceptTitle, useCreateConcept } from '../api/git';
-import { FrontmatterForm } from '../components/editor/FrontmatterForm';
-import { contentScope, scopedKey, siteHost, type ContentScope } from '../api/types';
+import {
+  uploadImage,
+  useConcepts,
+  useConceptTitle,
+  useCreateConcept,
+  useSavePage,
+} from '../api/git';
+import {
+  FrontmatterForm,
+  settingErrors,
+  settingLabel,
+  SettingProblemMark,
+  type SettingFocus,
+  type YamlDrafts,
+} from '../components/editor/FrontmatterForm';
+import {
+  contentScope,
+  scopedKey,
+  siteHost,
+  type ContentScope,
+} from '../api/types';
 import {
   MetadataEditor,
   readMetadata,
 } from '../components/editor/MetadataEditor';
 import { HomepageStudio } from './HomepageStudio';
-import { validateProperties } from '../lib/authoring/properties';
 import { LessonEditor } from '../components/editor/LessonEditor';
-import { EditorToolbar } from '../components/editor/EditorToolbar';
+import { EditorNotice } from '../components/editor/EditorNotice';
+import {
+  EditorSidePanel,
+  useSidePanel,
+} from '../components/editor/EditorSidePanel';
+import {
+  EditorToolbar,
+  type SaveObstacle,
+} from '../components/editor/EditorToolbar';
+import { IMAGE_PROBLEM_CLASS } from '../components/editor/imageNotice';
 import {
   createInsertTargets,
   InsertTargetContext,
 } from '../components/editor/insertTarget';
 import { useFocusMode } from '../lib/focusMode';
 import { SiteLinkProvider } from '../components/editor/SiteLinkPicker';
-import { RawEditor } from '../components/editor/RawEditor';
-import { SaveModal, type SavedPage } from '../components/SaveModal';
+import {
+  RawEditor,
+  type ReactCodeMirrorRef,
+} from '../components/editor/RawEditor';
+import { SaveModal } from '../components/SaveModal';
 import { FileMeldingen } from '../components/CiMeldingen';
 import { joinFrontmatter, splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
@@ -46,8 +77,20 @@ import {
   writeRecovery,
   clearRecovery,
 } from '../lib/authoring/session';
-import { imageProblems } from '../lib/authoring/assets';
+import { findImageProblems } from '../lib/authoring/assets';
 import { parseLesson } from '../lib/authoring/document';
+import { pageProblem, pageTitle } from '../lib/authoring/pageProblem';
+import type { Range } from '../lib/authoring/syntax';
+import {
+  afterSave,
+  defaultSaveMessage,
+  savedContent,
+  saveFailure,
+  type SavedPage,
+  type SaveFailure,
+} from '../lib/pageSave';
+import { folderLabel } from '../lib/authoring/folders';
+import { whenReady, whenSettled } from '../lib/whenReady';
 
 export function EditorPage() {
   const { site = '' } = useParams();
@@ -155,11 +198,35 @@ function EditorSession({
     branch: initialBranch,
   });
   const [saveOpen, setSaveOpen] = useState(false);
+  const [failure, setFailure] = useState<SaveFailure>();
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date>();
+  const savePage = useSavePage(site);
+  const { data: concepts } = useConcepts('open', false);
+  const concept =
+    baseline.branch === 'main'
+      ? undefined
+      : concepts?.find((c) => c.branch === baseline.branch);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [uploading, setUploading] = useState(false);
   const imageBranch = useRef<string | null>(null);
   const createConcept = useCreateConcept();
   const conceptTitle = useConceptTitle(baseline.branch);
   const [mode, setMode] = useState('visual');
+  const panel = useSidePanel();
+  const [settingFocus, setSettingFocus] = useState<SettingFocus>();
+  const [yamlDrafts, setYamlDrafts] = useState<YamlDrafts>({});
+  const raw = useRef<ReactCodeMirrorRef>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const recoveryChoice = useRef<HTMLButtonElement>(null);
+  const obstacleButton = useRef<HTMLButtonElement>(null);
+  const cancelGo = useRef<() => void>();
   const insertTargets = useMemo(createInsertTargets, []);
   const { focus, setFocus } = useFocusMode();
   const nativeFullscreen = useRef(false);
@@ -200,7 +267,9 @@ function EditorSession({
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       // Esc hoort bij dialogen, menu's en de editors zelf.
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[role="dialog"], [role="menu"], .milkdown, .cm-editor'))
+      if (
+        target?.closest('[role="dialog"], [role="menu"], .milkdown, .cm-editor')
+      )
         return;
       setFocus(false);
     }
@@ -224,35 +293,128 @@ function EditorSession({
         : splitFrontmatter(content),
     [content, scope],
   );
-  const parseError = useMemo(() => {
-    if (scope === 'metadata') {
-      try {
-        readMetadata(content, path);
-        return undefined;
-      } catch (e) {
-        return String(e);
-      }
+  const metadataError = useMemo(() => {
+    if (scope !== 'metadata') return undefined;
+    try {
+      readMetadata(content, path);
+      return undefined;
+    } catch (e) {
+      return String(e);
     }
-    return split.error ?? parseLesson(split.body, site).error;
-  }, [split.body, split.error, site, scope, content, path]);
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const propertyErrors =
-    scope === 'metadata'
-      ? {}
-      : validateProperties(
-          split.frontmatter,
-          scope === 'docs' ? 'docs' : 'pages',
-        );
-  const invalid =
-    !!split.error ||
-    (scope === 'metadata' && !!parseError) ||
-    Object.keys(propertyErrors).length > 0 ||
-    Object.keys(formErrors).length > 0;
-  const dirty = content !== baseline.content;
-  const imagesInvalid = useMemo(
-    () => imageProblems(split.body).length > 0,
-    [split.body],
+  }, [scope, content, path]);
+  const lesson = useMemo(
+    () =>
+      scope === 'metadata' || split.error
+        ? undefined
+        : parseLesson(split.body, site),
+    [split.body, split.error, site, scope],
   );
+  const problem = metadataError
+    ? {
+        message:
+          'Deze instellingen zijn niet te lezen. Verbeter de tekst in de broncode.',
+        detail: metadataError,
+        line: undefined,
+      }
+    : pageProblem(content, split, lesson?.error);
+  const kind = scope === 'docs' ? 'docs' : 'pages';
+  const settingProblems = useMemo(
+    () =>
+      scope === 'metadata' || split.error
+        ? {}
+        : settingErrors(split.frontmatter, kind, yamlDrafts),
+    [scope, split, kind, yamlDrafts],
+  );
+  const settingKeys = Object.keys(settingProblems);
+  const settingsMark = settingKeys.length ? (
+    <SettingProblemMark count={settingKeys.length} />
+  ) : undefined;
+  const images = useMemo(() => findImageProblems(split.body), [split.body]);
+  const dirty = content !== baseline.content;
+
+  function go(
+    find: () => HTMLElement | null | undefined,
+    then?: (element: HTMLElement) => void,
+  ) {
+    cancelGo.current?.();
+    cancelGo.current = whenSettled(find, (element) => {
+      element.scrollIntoView({ block: 'center' });
+      if (then) then(element);
+      else element.focus({ preventScroll: true });
+    });
+  }
+  useEffect(() => () => cancelGo.current?.(), []);
+  function goToSource(target?: number | Range) {
+    setMode('raw');
+    cancelGo.current?.();
+    cancelGo.current = whenReady(
+      () => raw.current?.view,
+      (view) => {
+        const { doc } = view.state;
+        const selection =
+          typeof target === 'object'
+            ? { anchor: target.from, head: target.to }
+            : { anchor: doc.line(Math.min(target ?? 1, doc.lines)).from };
+        view.dispatch({ selection, scrollIntoView: true });
+        view.focus();
+      },
+    );
+  }
+  const clearSettingFocus = useCallback(() => setSettingFocus(undefined), []);
+  function goToSetting(key: string) {
+    panel.show('instellingen');
+    setSettingFocus({ key });
+  }
+  function goToImage() {
+    const [image] = images;
+    if (mode === 'raw') {
+      const offset = content.length - split.body.length;
+      goToSource({ from: image.from + offset, to: image.to + offset });
+      return;
+    }
+    setMode('visual');
+    go(
+      () => page.current?.querySelector<HTMLElement>(`.${IMAGE_PROBLEM_CLASS}`),
+      (element) =>
+        element.querySelector('button')?.focus({ preventScroll: true }),
+    );
+  }
+  function saveObstacle(): SaveObstacle | undefined {
+    if (recovery)
+      return {
+        label: 'Kies eerst een versie',
+        onGo: () => go(() => recoveryChoice.current),
+      };
+    if (uploading) return { label: 'Afbeelding wordt geüpload' };
+    if (problem && (split.error || metadataError))
+      return {
+        label: problem.line
+          ? `Regel ${problem.line} is niet te lezen`
+          : 'Instellingen niet te lezen',
+        message: problem.message,
+        onGo: () => goToSource(problem.line),
+      };
+    if (settingKeys.length)
+      return {
+        label:
+          settingKeys.length === 1
+            ? `Controleer ‘${settingLabel(settingKeys[0], kind)}’`
+            : `Controleer ${settingKeys.length} instellingen`,
+        message: settingProblems[settingKeys[0]],
+        onGo: () => goToSetting(settingKeys[0]),
+      };
+    if (images.length)
+      return {
+        label:
+          images.length === 1
+            ? 'Vervang een afbeelding'
+            : `Vervang ${images.length} afbeeldingen`,
+        onGo: goToImage,
+      };
+    return undefined;
+  }
+  const obstacle = saveObstacle();
+  const canSave = dirty && !obstacle && !saving;
   const adoptedBranch = useRef<string | null>(null);
   const blocker = useBlocker(({ nextLocation }) => {
     const params = new URLSearchParams(nextLocation.search);
@@ -344,10 +506,11 @@ function EditorSession({
       result.branch,
       scopedKey(scope, path),
     );
+    const next = afterSave(result, current.current, baseline.sha);
     try {
-      if (current.current !== result.content && !result.merged)
-        writeRecovery(localStorage, newKey, current.current, result.sha);
-      else clearRecovery(localStorage, newKey, result.content);
+      if (next.text !== next.baseline.content)
+        writeRecovery(localStorage, newKey, next.text, next.baseline.sha);
+      else clearRecovery(localStorage, newKey, current.current);
       if (newKey !== key) {
         clearRecovery(localStorage, key, current.current);
         clearRecovery(localStorage, key, result.content);
@@ -358,9 +521,9 @@ function EditorSession({
         'Het concept is opgeslagen, maar de lokale herstelkopie kon niet worden bijgewerkt.',
       );
     }
-    setBaseline({ content: result.content, sha: result.sha, branch: result.branch });
-    // The server merged in a parallel save: show the merged text.
-    if (result.merged) setContent(result.content);
+    setBaseline({ ...next.baseline, branch: result.branch });
+    setSavedAt(new Date());
+    if (next.text !== current.current) setContent(next.text);
     qc.setQueryData(pageKey(site, path, result.branch, scope), {
       content: result.content,
       sha: result.sha,
@@ -368,6 +531,8 @@ function EditorSession({
       ref: result.branch,
     });
     adoptedBranch.current = result.branch;
+    // The teacher left while the save was running: do not pull them back.
+    if (!mounted.current) return;
     navigate(
       {
         pathname: `/sites/${site}/edit`,
@@ -376,6 +541,77 @@ function EditorSession({
       { replace: true, state: { editorSession: identity } },
     );
   }
+  async function saveDirectly(branch: string) {
+    const sent = current.current;
+    setSaving(true);
+    try {
+      const result = await savePage.mutateAsync({
+        path,
+        scope,
+        branch,
+        content: sent,
+        message: defaultSaveMessage(path),
+        sha: baseline.sha,
+        // Send the loaded text along, so a parallel save can be merged for us.
+        base_text: baseline.sha ? baseline.content : null,
+      });
+      saved({ branch, ...savedContent(result, sent), sent });
+    } catch (err) {
+      if (mounted.current) {
+        setFailure(saveFailure(err, branch, sent));
+        setSaveOpen(true);
+      } else
+        notifications.show({
+          color: 'red',
+          title: 'Opslaan niet gelukt',
+          message: `Je wijzigingen in ${path} staan nog als herstelkopie in deze browser.`,
+        });
+    } finally {
+      setSaving(false);
+    }
+  }
+  function openSaveDialog() {
+    setFailure(undefined);
+    setSaveOpen(true);
+  }
+  function save() {
+    if (!canSave) return;
+    if (concept) void saveDirectly(concept.branch);
+    else openSaveDialog();
+  }
+  const shortcut = useRef(() => {});
+  shortcut.current = () => {
+    if (saveOpen || blocker.state === 'blocked') return;
+    if (obstacle) obstacleButton.current?.focus();
+    else save();
+  };
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (
+        event.key.toLowerCase() !== 's' ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      event.preventDefault();
+      // A dialog holds text that is not in the page yet.
+      if (event.repeat || document.querySelector('.mantine-Modal-content'))
+        return;
+      // Some fields hand over their text when they lose focus.
+      const field =
+        document.activeElement instanceof HTMLInputElement
+          ? document.activeElement
+          : null;
+      field?.blur();
+      setTimeout(() => {
+        field?.focus({ preventScroll: true });
+        shortcut.current();
+      });
+    }
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, []);
   const siteInfo = sites?.find((s) => s.slug === site);
   const previewOrigin = previews?.find(
     (p) => p.site === site && p.branch === baseline.branch,
@@ -385,8 +621,10 @@ function EditorSession({
       <Paper p="md">
         <pre style={{ whiteSpace: 'pre-wrap' }}>{content}</pre>
       </Paper>
-    ) : split.error ? (
-      <Alert color="orange">{split.error}</Alert>
+    ) : problem ? (
+      <Text size="sm" c="dimmed">
+        Het voorbeeld verschijnt weer zodra de broncode klopt.
+      </Text>
     ) : (
       <MdxPreview
         body={split.body}
@@ -403,28 +641,63 @@ function EditorSession({
         }
       />
     );
+  const sourceButton = problem && (
+    <Button
+      size="compact-sm"
+      variant="light"
+      onClick={() => goToSource(problem.line)}
+    >
+      {mode !== 'raw'
+        ? 'Broncode openen'
+        : problem.line
+          ? `Naar regel ${problem.line}`
+          : 'Naar het begin'}
+    </Button>
+  );
+  const problemNotice = problem && (
+    <EditorNotice detail={problem.detail} actions={sourceButton}>
+      {problem.line && <b>Regel {problem.line}: </b>}
+      {problem.message} Je tekst blijft bewaard.
+    </EditorNotice>
+  );
+  const settings =
+    scope === 'metadata' || recovery ? undefined : split.error ? (
+      problemNotice
+    ) : (
+      <FrontmatterForm
+        kind={kind}
+        rawFrontmatter={split.rawFrontmatter}
+        value={split.frontmatter}
+        drafts={yamlDrafts}
+        onDraftsChange={setYamlDrafts}
+        focus={settingFocus}
+        onFocused={clearSettingFocus}
+        onChange={(fm) => setContent(joinFrontmatter(split, fm, split.body))}
+      />
+    );
+  const hasPanel = !!settings;
   return (
     <InsertTargetContext.Provider value={insertTargets}>
       <Stack
-        gap="md"
+        gap="sm"
+        ref={page}
         className={focus ? 'editor-page is-focus' : 'editor-page'}
       >
         <EditorToolbar
           title={
             scope === 'metadata'
-              ? 'Categorieën en tags'
-              : scope === 'pages'
-                ? 'Pagina bewerken'
-                : 'Lesmateriaal bewerken'
+              ? metadataTitle(path)
+              : pageTitle(split.frontmatter, lesson?.tree, path)
           }
           location={`${siteInfo?.display_name ?? site} / ${path}`}
-          previewOrigin={previewOrigin}
-          conceptTitle={conceptTitle}
-          dirty={dirty}
-          saveDisabled={
-            !dirty || !!recovery || imagesInvalid || uploading || invalid
-          }
-          onSave={() => setSaveOpen(true)}
+          concept={{ title: conceptTitle, number: concept?.number }}
+          saveState={saving ? 'saving' : dirty ? 'dirty' : 'saved'}
+          savedAt={savedAt}
+          obstacle={obstacle}
+          obstacleRef={obstacleButton}
+          saveDisabled={!canSave}
+          onSave={save}
+          onSaveAs={openSaveDialog}
           mode={mode}
           onModeChange={setMode}
           modeDisabled={uploading}
@@ -433,100 +706,121 @@ function EditorSession({
               ? undefined
               : {
                   site,
-                  disabled: mode !== 'visual' || !!parseError || !!recovery,
+                  disabled: mode !== 'visual' || !!problem || !!recovery,
                   onPick: (kind) => insertTargets.current()?.insertBlock(kind),
                 }
           }
+          settings={
+            hasPanel
+              ? {
+                  open: panel.open && panel.tab === 'instellingen',
+                  mark: settingsMark,
+                  onToggle: () => panel.toggle('instellingen'),
+                }
+              : undefined
+          }
+          previewOrigin={previewOrigin}
           focus={focus}
           onToggleFocus={toggleFocus}
         />
-        <FileMeldingen site={site} scope={scope} path={path} branch={baseline.branch} />
-        {invalid && (
-          <Alert color="orange">
-            <Group justify="space-between" gap="xs">
-              <Text size="sm">
-                Controleer de pagina-instellingen voordat je opslaat.
-              </Text>
-              <Button
-                size="xs"
-                variant="light"
-                color="orange"
-                onClick={() =>
-                  document
-                    .getElementById('pagina-instellingen')
-                    ?.scrollIntoView({ behavior: 'smooth' })
-                }
-              >
-                Naar pagina-instellingen
-              </Button>
-            </Group>
-          </Alert>
-        )}
-        {imagesInvalid && (
-          <Alert color="orange">
-            Een afbeelding gebruikt een tijdelijke of ongeldige URL. Vervang deze
-            via Broncode door een bestaande cursusafbeelding of HTTPS-URL voordat
-            je opslaat.
-          </Alert>
-        )}
-        {storageError && <Alert color="orange">{storageError}</Alert>}
+        <FileMeldingen
+          site={site}
+          scope={scope}
+          path={path}
+          branch={baseline.branch}
+        />
+        {storageError && <EditorNotice>{storageError}</EditorNotice>}
         {recovery && (
-          <Alert color="blue" title="Er is een herstelkopie beschikbaar">
-            <Text size="sm">
-              {recovery.baseSha !== initialSha
-                ? 'De opgeslagen pagina is intussen gewijzigd. Controleer je herstelkopie voor je opslaat.'
-                : 'Wil je verdergaan met je niet-opgeslagen wijzigingen?'}
-            </Text>
-            <Group mt="xs">
-              <Button
-                size="xs"
-                onClick={() => {
-                  setContent(recovery.content);
-                  setRecovery(null);
-                }}
-              >
-                Concept herstellen
-              </Button>
-              <Button
-                size="xs"
-                variant="default"
-                onClick={() => {
-                  try {
-                    clearRecovery(localStorage, key, recovery.content);
-                  } catch {
-                    setStorageError('Herstelkopie kon niet worden verwijderd.');
-                  }
-                  setRecovery(null);
-                }}
-              >
-                Opgeslagen versie gebruiken
-              </Button>
+          <Paper
+            withBorder
+            p="sm"
+            role="region"
+            aria-label="Herstelkopie"
+            className="editor-recovery"
+          >
+            <Group gap="sm" justify="space-between">
+              <Group gap="xs" wrap="nowrap" className="editor-notice-text">
+                <IconHistory size={18} aria-hidden />
+                <Text size="sm">
+                  <b>Er is een herstelkopie beschikbaar.</b>{' '}
+                  {recovery.baseSha !== initialSha
+                    ? 'De opgeslagen pagina is intussen gewijzigd. Controleer je herstelkopie voor je opslaat.'
+                    : 'Wil je verdergaan met je niet-opgeslagen wijzigingen?'}
+                </Text>
+              </Group>
+              <Group gap="xs">
+                <Button
+                  ref={recoveryChoice}
+                  size="xs"
+                  onClick={() => {
+                    setContent(recovery.content);
+                    setRecovery(null);
+                  }}
+                >
+                  Concept herstellen
+                </Button>
+                <Button
+                  size="xs"
+                  variant="default"
+                  onClick={() => {
+                    try {
+                      clearRecovery(localStorage, key, recovery.content);
+                    } catch {
+                      setStorageError(
+                        'Herstelkopie kon niet worden verwijderd.',
+                      );
+                    }
+                    setRecovery(null);
+                  }}
+                >
+                  Opgeslagen versie gebruiken
+                </Button>
+              </Group>
             </Group>
-          </Alert>
+          </Paper>
         )}
         {!recovery && (
-          <div className={mode === 'preview' ? '' : 'editor-workspace'}>
-            <Paper withBorder className="editor-pane">
+          <div
+            className={
+              hasPanel && panel.open && !panel.drawer
+                ? 'editor-workspace has-panel'
+                : 'editor-workspace'
+            }
+          >
+            <div className={`editor-pane editor-pane-${mode}`}>
               {mode === 'preview' ? (
                 preview
               ) : mode === 'raw' ? (
-                <RawEditor value={content} onChange={setContent} />
+                <Stack gap="xs">
+                  {problemNotice}
+                  {images.length > 0 && (
+                    <EditorNotice
+                      actions={
+                        <Button
+                          size="compact-sm"
+                          variant="light"
+                          onClick={goToImage}
+                        >
+                          Naar de afbeelding
+                        </Button>
+                      }
+                    >
+                      {images.length === 1
+                        ? 'Eén afbeelding is tijdelijk of heeft een ongeldig adres.'
+                        : `${images.length} afbeeldingen zijn tijdelijk of hebben een ongeldig adres.`}{' '}
+                      Gebruik een afbeelding uit de cursus of een https-adres.
+                    </EditorNotice>
+                  )}
+                  <RawEditor ref={raw} value={content} onChange={setContent} />
+                </Stack>
+              ) : problem ? (
+                problemNotice
               ) : scope === 'metadata' ? (
                 <MetadataEditor
                   value={content}
                   path={path}
                   onChange={setContent}
                 />
-              ) : parseError ? (
-                <Alert
-                  color="orange"
-                  title="Open de broncode om deze pagina te corrigeren"
-                >
-                  <Text size="sm">{parseError}</Text>
-                  <Button size="xs" mt="xs" onClick={() => setMode('raw')}>
-                    Broncode openen
-                  </Button>
-                </Alert>
               ) : (
                 <SiteLinkProvider site={site}>
                   <LessonEditor
@@ -543,36 +837,23 @@ function EditorSession({
                     site={site}
                     value={split.body}
                     onChange={(body) =>
-                      setContent(joinFrontmatter(split, split.frontmatter, body))
+                      setContent(
+                        joinFrontmatter(split, split.frontmatter, body),
+                      )
                     }
                   />
                 </SiteLinkProvider>
               )}
-            </Paper>
-            {mode !== 'preview' && (
-              <Paper withBorder className="editor-pane editor-preview-secondary">
-                {preview}
-              </Paper>
+            </div>
+            {hasPanel && (
+              <EditorSidePanel
+                panel={panel}
+                settings={settings}
+                settingsMark={settingsMark}
+                preview={mode === 'preview' ? undefined : preview}
+              />
             )}
           </div>
-        )}
-        {!split.error && scope !== 'metadata' && (
-          <Paper withBorder p="sm" id="pagina-instellingen">
-            <details open>
-              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-                Pagina-instellingen
-              </summary>
-              <FrontmatterForm
-                kind={scope === 'docs' ? 'docs' : 'pages'}
-                onValidationChange={setFormErrors}
-                rawFrontmatter={split.rawFrontmatter}
-                value={split.frontmatter}
-                onChange={(fm) =>
-                  setContent(joinFrontmatter(split, fm, split.body))
-                }
-              />
-            </details>
-          </Paper>
         )}
         {saveOpen && (
           <SaveModal
@@ -586,6 +867,7 @@ function EditorSession({
             sha={baseline.sha}
             currentBranch={baseline.branch}
             onSaved={saved}
+            failure={failure}
           />
         )}
         <Modal
@@ -619,4 +901,9 @@ function EditorSession({
       </Stack>
     </InsertTargetContext.Provider>
   );
+}
+
+function metadataTitle(path: string) {
+  if (/(^|\/)tags\.ya?ml$/.test(path)) return 'Tags van deze cursus';
+  return `Map ‘${folderLabel(path.split('/').slice(0, -1).join('/'))}’`;
 }

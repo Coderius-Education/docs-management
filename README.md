@@ -122,8 +122,21 @@ Het schema wordt bij het opstarten aangemaakt (idempotent); ontbrekende kolommen
 
 De editor opent lesmateriaal in **Bewerken**. Gewone Markdown, callouts en
 uitklapbare tips/oplossingen kunnen visueel worden aangepast. **Blok toevoegen**
-voegt een onderdeel bij het actieve tekstblok in. De velden voor menuvolgorde,
-menunaam en beschrijving bewaren onbekende pagina-instellingen.
+voegt een onderdeel bij het actieve tekstblok in; de blokken staan in groepen
+(Tekst, Code, Uitleg en tips, Media, Oefeningen).
+
+De werkbalk toont de titel van de les, of alles is opgeslagen en in welk concept
+je werkt. Zeldzame acties (opslaan met omschrijving, cursusvoorbeeld, volledig
+scherm) staan onder **Meer acties** (`…`). **Instellingen** opent het zijpaneel
+met de tabbladen Instellingen en Voorbeeld. Het paneel begint dicht, onthoudt of
+het open stond en is op een telefoon een schermvullende lade.
+
+In het tabblad Instellingen staan titel, naam in menu, volgorde en beschrijving
+bovenaan, de rest onder kopjes en YAML als laatste. Het zoekveld zoekt in namen
+en uitleg van alle instellingen. Onbekende pagina-instellingen blijven bewaard.
+
+Kan de pagina niet worden opgeslagen, dan staat de reden naast **Opslaan**; een
+klik brengt je naar het veld, de afbeelding of de regel in de broncode.
 
 Ondersteunde interactieve onderdelen hebben formulieren:
 
@@ -131,15 +144,17 @@ Ondersteunde interactieve onderdelen hebben formulieren:
 - Algorithms: `PyRunner` (code, bewerkbaarheid, aantal regels en pakketten).
 - Play: `TryButton` (code en uitvoermodus).
 
-Imports worden bij invoegen automatisch gekoppeld. Andere MDX-componenten en
-expressies blijven als bronblokken behouden, ook wanneer je omliggende tekst
-bewerkt. **Bron bewerken** opent één blok; **Broncode** toont het volledige
+Imports worden bij invoegen automatisch gekoppeld en zijn alleen in **Broncode**
+te zien. Andere MDX-componenten en expressies blijven als bronblokken behouden,
+ook wanneer je omliggende tekst bewerkt. De naam van een blok en **Bron bewerken**
+verschijnen als je het blok aanwijst of er met het toetsenbord in komt; op een
+aanraakscherm staan ze er altijd. **Bron bewerken** opent één blok; **Broncode** toont het volledige
 bestand inclusief pagina-instellingen. Ongeldige MDX of YAML blijft beschikbaar
 voor herstel in de bronweergave.
 
 **Voorbeeld** is een statisch inhoudsvoorbeeld: code wordt hier niet uitgevoerd.
 Het toont callouts, tips, tabellen en ondersteunde componentconfiguraties. Via
-**Cursusvoorbeeld** open je een bestaande branch-build in een apart tabblad.
+**Meer acties → Cursusvoorbeeld** open je een bestaande branch-build in een apart tabblad.
 Afbeeldingen met openbare URLs of `/img/...` / `@site/static/...` worden waar
 mogelijk tegen de betreffende site of branch-preview opgelost. Relatieve PNG-,
 JPEG-, GIF- en WebP-afbeeldingen worden rechtstreeks uit de gekozen GitHub-branch
@@ -154,10 +169,15 @@ bestand onder dezelfde naam maakt geen extra commit. Vanuit de gepubliceerde ver
 automatisch een concept. Uploaden bewaart de afbeelding meteen; **sla daarna
 ook de les op** om de verwijzing te bewaren. Verwijderen uit de les verwijdert het
 gecommitte bestand niet automatisch. Tijdelijke `blob:`- en `data:`-afbeeldingen
-blijven geblokkeerd bij opslaan.
+blijven geblokkeerd bij opslaan; op die plek in de tekst kun je ze vervangen of
+verwijderen.
 
 **Opslaan** bewaart je wijziging in een **concept**. Kies een bestaand concept
-op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Een concept
+op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Staat de
+pagina al in een open concept, dan slaat **Opslaan** (of Ctrl/Cmd+S) daar direct
+in op, zonder venster en met een standaardomschrijving. Een eigen omschrijving of
+een ander concept kies je via **Meer acties → Opslaan met omschrijving of in ander
+concept…**. Tekst die je typt terwijl het opslaan loopt, blijft staan. Een concept
 is achter de schermen altijd een branch plus een pull request
 (`concept/<site>-<base36>`, door de server gemaakt), maar die woorden zie je in de
 UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je de

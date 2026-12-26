@@ -239,8 +239,7 @@ test('a save that collides with another save opens the block chooser', async ({ 
   await expect(page.getByText('Concept: Les verbeteren')).toBeVisible();
   await page.getByText('Broncode', { exact: true }).click();
   await page.locator('.cm-content').fill(BASE.replace('Uitleg.', 'Mijn uitleg.'));
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page.getByRole('button', { name: 'Concept opslaan', exact: true }).click();
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
   await expect(page.getByText('Iemand anders heeft deze pagina ook gewijzigd')).toBeVisible();
   expect(puts[0]).toMatchObject({ sha: 'oud', base_text: BASE, branch: 'lesson' });
   await page.getByText('Beide', { exact: true }).click();
@@ -252,7 +251,7 @@ test('a save that collides with another save opens the block chooser', async ({ 
   });
   await page.getByRole('button', { name: 'Verder bewerken', exact: true }).click();
   // The editor now shows the merged text, so nothing is left unsaved.
-  await expect(page.getByText('Opgeslagen', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Opgeslagen om/)).toBeVisible();
 });
 
 test('verwerpen asks before it discards the concept', async ({ page }) => {

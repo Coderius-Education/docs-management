@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockConcepts } from './studio-mock';
+import { saveInConcept } from './editor-helpers';
 
 async function mockCreation(page: Page, conflict = false) {
   const saves: Record<string, any>[] = [];
@@ -109,11 +110,7 @@ test('nested folder is persisted and its draft branch and location carry into a 
   await expect(page).toHaveURL(
     /path=01-basis%2F02-verdieping%2Feen-stap-verder%2F01-samen-oefenen.mdx/,
   );
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[1]).toMatchObject({
     branch: 'concept/python-1',
     scope: 'docs',

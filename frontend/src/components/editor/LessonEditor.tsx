@@ -1,10 +1,8 @@
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Modal,
-  Paper,
   Select,
   Stack,
   Text,
@@ -24,7 +22,14 @@ import {
   insertComponent,
   updateComponent,
 } from '../../lib/authoring/components';
-import { persistentImage, type AssetContext } from '../../lib/authoring/assets';
+import {
+  findImageProblems,
+  markdownImage,
+  persistentImage,
+  replaceImage,
+  type AssetContext,
+} from '../../lib/authoring/assets';
+import { escapeText } from '../../lib/authoring/syntax';
 import {
   applySplice,
   insertAt,
@@ -33,6 +38,11 @@ import {
   type InsertionPoint,
 } from '../../lib/authoring/insertion';
 import { BlockMenu, type BlockKind } from './BlockMenu';
+import {
+  IMAGE_ACTION,
+  IMAGE_PROBLEM_CLASS,
+  type ImageAction,
+} from './imageNotice';
 import { InsertTargetContext, type InsertTarget } from './insertTarget';
 import { SiteLinkContext } from './SiteLinkPicker';
 import { WysiwygEditor, type MarkdownHandle } from './WysiwygEditor';
@@ -40,12 +50,7 @@ import { RawEditor } from './RawEditor';
 import { ComponentFields } from './ComponentFields';
 import { CodeFields, HeadingFields } from './ContentFields';
 import { TabsFields } from './TabsFields';
-import {
-  codeModel,
-  headingModel,
-  insertTabs,
-  tabsModel,
-} from '../../lib/authoring/content';
+import { insertTabs, tabsModel } from '../../lib/authoring/content';
 import './LessonEditor.css';
 const calloutLabels: Record<string, string> = {
   tip: 'Tip',
@@ -55,8 +60,19 @@ const calloutLabels: Record<string, string> = {
   caution: 'Let op',
   danger: 'Belangrijk',
 };
-const escapeText = (value: string) =>
-  value.replace(/[\\*_[\]<>`{}]/g, '\\$&').replace(/\r?\n/g, ' ');
+const blockLabels: Partial<Record<LessonBlock['kind'], string>> = {
+  code: 'Codevoorbeeld',
+  heading: 'Kop',
+};
+/** A page without text still needs a place to type; imports alone are not visible. */
+function withTextBlock(blocks: LessonBlock[], end: number): LessonBlock[] {
+  return blocks.some((block) => block.kind !== 'imports')
+    ? blocks
+    : [
+        ...blocks,
+        { kind: 'markdown', node: { type: 'root' }, from: end, to: end },
+      ];
+}
 
 export function LessonEditor({
   value,
@@ -95,8 +111,29 @@ export function LessonEditor({
   const [imageError, setImageError] = useState('');
   const imageInputId = useId();
   const [failure, setFailure] = useState('');
+  const latest = useRef(value);
+  latest.current = value;
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const blocks = withTextBlock(doc.blocks, value.length);
   function edit(block: LessonBlock, text: string) {
+    if (block.from === block.to) {
+      if (text) onChange(value.trim() ? `${value.trimEnd()}\n\n${text}` : text);
+      return;
+    }
     onChange(replaceRange(value, block, text));
+  }
+  /**
+   * Puts `next` in place and makes the new block the active one, so a second
+   * insert lands after it. A new import moves every index, so the block is found
+   * by what follows it: that text did not change.
+   */
+  function commitInsert(next: string, point: InsertionPoint) {
+    const following = applySplice(value, point).length - point.at;
+    const upToInserted = parseLesson(next, site).blocks.filter(
+      (block) => block.from < next.length - following,
+    ).length;
+    active.current = upToInserted ? upToInserted - 1 : null;
+    onChange(next);
   }
   /** Op de cursor in het laatst gebruikte tekstblok, anders na het actieve blok. */
   function insertionPoint(): InsertionPoint {
@@ -104,13 +141,19 @@ export function LessonEditor({
     const block = index === null ? undefined : doc.blocks[index];
     if (index === null || !block) return { at: value.length };
     if (block.kind !== 'markdown') return { at: block.to };
-    return pointForCut(block, editors.current.get(index)?.cutAtCursor() ?? null);
+    return pointForCut(
+      block,
+      editors.current.get(index)?.cutAtCursor() ?? null,
+    );
   }
   function insertText(text: string, inline = false) {
     const editor =
       active.current === null ? undefined : editors.current.get(active.current);
     if (inline && editor) editor.insert(text);
-    else onChange(insertAt(value, insertionPoint(), text));
+    else {
+      const point = insertionPoint();
+      commitInsert(insertAt(value, point, text), point);
+    }
   }
   function attempt(action: () => void) {
     try {
@@ -123,14 +166,7 @@ export function LessonEditor({
   function insertBlock(kind: BlockKind) {
     if (typeof kind === 'object') {
       const name = kind.component;
-      return attempt(() => {
-        const point = insertionPoint();
-        if (onInsertComponent) onInsertComponent(name, point);
-        else
-          onChange(
-            insertComponent(applySplice(value, point), site, name, point.at),
-          );
-      });
+      return attempt(() => insertComponentAt(name, insertionPoint()));
     }
     switch (kind) {
       case 'text':
@@ -140,7 +176,7 @@ export function LessonEditor({
       case 'heading-id':
         return insertText('## Nieuwe kop {#nieuwe-kop}');
       case 'code':
-        return insertText('```python\nprint("Hallo!")\n```', true);
+        return insertText('```python\nprint("Hallo!")\n```');
       case 'table':
         return insertText(
           '| Kolom 1 | Kolom 2 |\n| --- | --- |\n| Inhoud | Inhoud |',
@@ -159,33 +195,57 @@ export function LessonEditor({
           '<details>\n<summary>Klik hier voor de oplossing</summary>\n\n```python\n# Oplossing\n```\n\n</details>',
         );
       case 'tabs':
-        return attempt(() => {
-          const point = insertionPoint();
-          if (onInsertTabs) onInsertTabs(point);
-          else onChange(insertTabs(applySplice(value, point), point.at));
-        });
+        return attempt(() => insertTabsAt(insertionPoint()));
       case 'image':
-        setImageFile(null);
-        setImageError('');
-        setImageOpen(true);
+        openImageDialog();
     }
   }
+  function insertComponentAt(name: string, point: InsertionPoint) {
+    if (onInsertComponent) onInsertComponent(name, point);
+    else
+      commitInsert(
+        insertComponent(applySplice(value, point), site, name, point.at),
+        point,
+      );
+  }
+  function insertTabsAt(point: InsertionPoint) {
+    if (onInsertTabs) onInsertTabs(point);
+    else commitInsert(insertTabs(applySplice(value, point), point.at), point);
+  }
+  function openImageDialog(problem?: { url: string; alt: string }) {
+    setReplacing(problem?.url ?? null);
+    setImageAlt(problem?.alt ?? '');
+    setImageUrl('');
+    setImageFile(null);
+    setImageError('');
+    setImageOpen(true);
+  }
+  function handleImage({ url, action }: ImageAction) {
+    const problem = findImageProblems(value).find((p) => p.url === url);
+    if (!problem) return;
+    if (action === 'remove') onChange(replaceRange(value, problem, ''));
+    else openImageDialog(problem);
+  }
+  const root = useRef<HTMLDivElement>(null);
+  const onImage = useRef(handleImage);
+  onImage.current = handleImage;
+  useEffect(() => {
+    const element = root.current;
+    function listen(event: Event) {
+      // The innermost editor holds the image; the ones around it stay out.
+      event.stopPropagation();
+      onImage.current((event as CustomEvent<ImageAction>).detail);
+    }
+    element?.addEventListener(IMAGE_ACTION, listen);
+    return () => element?.removeEventListener(IMAGE_ACTION, listen);
+  }, []);
   /** Geeft een invoegplek uit een geneste editor door naar de documentbron. */
   function nestedInserts(offset: number) {
     return {
-      onInsertComponent: (name: string, inner: InsertionPoint) => {
-        const point = shiftPoint(inner, offset);
-        if (onInsertComponent) onInsertComponent(name, point);
-        else
-          onChange(
-            insertComponent(applySplice(value, point), site, name, point.at),
-          );
-      },
-      onInsertTabs: (inner: InsertionPoint) => {
-        const point = shiftPoint(inner, offset);
-        if (onInsertTabs) onInsertTabs(point);
-        else onChange(insertTabs(applySplice(value, point), point.at));
-      },
+      onInsertComponent: (name: string, inner: InsertionPoint) =>
+        insertComponentAt(name, shiftPoint(inner, offset)),
+      onInsertTabs: (inner: InsertionPoint) =>
+        insertTabsAt(shiftPoint(inner, offset)),
     };
   }
   const requestSiteLink = useContext(SiteLinkContext) ?? undefined;
@@ -201,7 +261,8 @@ export function LessonEditor({
     sourceIndex === null ? undefined : doc.blocks[sourceIndex];
   return (
     <Stack
-      gap="sm"
+      ref={root}
+      gap={nested ? 'xs' : 'sm'}
       className={
         nested ? 'lesson-editor lesson-editor-nested' : 'lesson-editor'
       }
@@ -209,44 +270,54 @@ export function LessonEditor({
       onFocusCapture={() => targets?.focus(target)}
     >
       {doc.error ? (
-        <Alert color="orange" title="Deze bron heeft aandacht nodig">
-          {doc.error}
+        <Alert
+          color="gray"
+          title="Dit stuk kan alleen in de broncode worden bewerkt"
+        >
           <Text size="sm">
-            Je tekst blijft bewaard. Corrigeer de broncode om visueel verder te
-            werken.
+            Je tekst blijft bewaard. Verbeter de broncode om hier weer gewoon
+            verder te typen.
+          </Text>
+          <Text size="xs" c="dimmed" mt={4}>
+            Technische melding: {doc.error}
           </Text>
         </Alert>
       ) : (
         <>
-          {menu === 'inline' && (
+          {menu === 'inline' && !nested && (
             <Group justify="space-between">
               <BlockMenu site={site} onPick={insertBlock} />
-              {!nested && (
-                <Text size="xs" c="dimmed">
-                  Selecteer tekst voor opmaak · / voor tekstblokken
-                </Text>
-              )}
+              <Text size="xs" c="dimmed">
+                Selecteer tekst voor opmaak · / voor tekstblokken
+              </Text>
             </Group>
           )}
           {failure && <Alert color="red">{failure}</Alert>}
-          {!doc.blocks.length && (
-            <WysiwygEditor
-              assetContext={assetContext}
-              onSiteLink={requestSiteLink}
-              value={value}
-              onChange={onChange}
-            />
-          )}
-          {doc.blocks.map((block, index) => {
+          {blocks.map((block, index) => {
+            // Course components stay linked in the source; only Broncode shows how.
+            if (block.kind === 'imports') return null;
+            // Counting visible blocks keeps every editor mounted when an insert adds an import.
+            const position = blocks
+              .slice(0, index)
+              .filter((other) => other.kind !== 'imports').length;
             const raw = value.slice(block.from, block.to);
             const model = componentModel(block.node, site, imports);
-            const code = codeModel(block.node, value);
-            const heading = headingModel(block.node, value);
+            const code = block.kind === 'code';
+            const heading = block.kind === 'heading';
+            // block.kind does not know the imports of the page around a nested editor.
             const tabs = tabsModel(block.node, value, imports);
             const c = block.container;
+            const label =
+              model?.label ??
+              (tabs ? 'Tabbladen' : blockLabels[block.kind]) ??
+              (c
+                ? c.type === 'details'
+                  ? 'Uitklapbaar blok'
+                  : calloutLabels[c.type]
+                : (block.node.name ?? 'Speciaal onderdeel'));
             return (
               <div
-                key={`${index}:${block.kind}:${block.node.name ?? ''}`}
+                key={`${position}:${block.kind}:${block.node.name ?? ''}`}
                 onFocusCapture={() => {
                   active.current = index;
                 }}
@@ -263,43 +334,24 @@ export function LessonEditor({
                     onChange={(text) => edit(block, text)}
                   />
                 ) : (
-                  <Paper
-                    withBorder
-                    p="sm"
-                    className={`lesson-block ${c ? `lesson-block-${c.type}` : ''}`}
+                  <div
+                    className={`lesson-block lesson-block-${c ? c.type : model ? 'component' : block.kind}`}
+                    role="group"
+                    aria-label={label}
                   >
-                    <Group justify="space-between" mb="xs">
-                      <Text fw={600} size="sm">
-                        {model?.label ??
-                          (code
-                            ? 'Codevoorbeeld'
-                            : heading
-                              ? 'Kop'
-                              : tabs
-                                ? 'Tabbladen'
-                                : c
-                                  ? c.type === 'details'
-                                    ? 'Uitklapbaar blok'
-                                    : calloutLabels[c.type]
-                                  : block.kind === 'imports'
-                                    ? 'Componentkoppelingen'
-                                    : (block.node.name ?? 'Bronblok'))}
+                    <div className="lesson-block-bar">
+                      <Text size="xs" c="dimmed" aria-hidden>
+                        {label}
                       </Text>
-                      <Group gap="xs">
-                        <Badge size="xs" variant="light">
-                          {c || model || code || heading || tabs
-                            ? 'Visueel'
-                            : 'Bron behouden'}
-                        </Badge>
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          onClick={() => setSourceIndex(index)}
-                        >
-                          Bron bewerken
-                        </Button>
-                      </Group>
-                    </Group>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        aria-label={`Bron bewerken: ${label}`}
+                        onClick={() => setSourceIndex(index)}
+                      >
+                        Bron bewerken
+                      </Button>
+                    </div>
                     {code ? (
                       <CodeFields
                         source={value}
@@ -349,46 +401,57 @@ export function LessonEditor({
                       />
                     ) : c ? (
                       <Stack gap="xs">
-                        {c.header && (
-                          <Select
-                            label="Soort blok"
-                            value={c.type}
-                            data={calloutTypes.map((type) => ({
-                              value: type,
-                              label: calloutLabels[type],
-                            }))}
-                            onChange={(type) => {
-                              if (type)
-                                onChange(
-                                  replaceRange(
-                                    value,
-                                    c.header!,
-                                    `${value.slice(c.header!.from, c.header!.to).match(/^:+/)?.[0] ?? ':::'}${type}${c.title ? `[${escapeText(c.title)}]` : ''}`,
-                                  ),
-                                );
+                        <div className="lesson-block-title">
+                          {c.header && (
+                            <Select
+                              aria-label="Soort blok"
+                              size="xs"
+                              w={140}
+                              allowDeselect={false}
+                              value={c.type}
+                              data={calloutTypes.map((type) => ({
+                                value: type,
+                                label: calloutLabels[type],
+                              }))}
+                              onChange={(type) => {
+                                if (type)
+                                  onChange(
+                                    replaceRange(
+                                      value,
+                                      c.header!,
+                                      `${value.slice(c.header!.from, c.header!.to).match(/^:+/)?.[0] ?? ':::'}${type}${c.title ? `[${escapeText(c.title)}]` : ''}`,
+                                    ),
+                                  );
+                              }}
+                            />
+                          )}
+                          <TextInput
+                            size="xs"
+                            aria-label={
+                              c.type === 'details'
+                                ? 'Uitklaptitel'
+                                : 'Titel (optioneel)'
+                            }
+                            placeholder={
+                              c.type === 'details'
+                                ? 'Tekst om op te klikken'
+                                : 'Titel (optioneel)'
+                            }
+                            value={c.title}
+                            onChange={(e) => {
+                              const title = escapeText(e.currentTarget.value);
+                              onChange(
+                                c.titleRange
+                                  ? replaceRange(value, c.titleRange, title)
+                                  : replaceRange(
+                                      value,
+                                      c.header!,
+                                      `${value.slice(c.header!.from, c.header!.to).match(/^:+/)?.[0] ?? ':::'}${c.type}${title ? `[${title}]` : ''}`,
+                                    ),
+                              );
                             }}
                           />
-                        )}
-                        <TextInput
-                          label={
-                            c.type === 'details'
-                              ? 'Uitklaptitel'
-                              : 'Titel (optioneel)'
-                          }
-                          value={c.title}
-                          onChange={(e) => {
-                            const title = escapeText(e.currentTarget.value);
-                            onChange(
-                              c.titleRange
-                                ? replaceRange(value, c.titleRange, title)
-                                : replaceRange(
-                                    value,
-                                    c.header!,
-                                    `${value.slice(c.header!.from, c.header!.to).match(/^:+/)?.[0] ?? ':::'}${c.type}${title ? `[${title}]` : ''}`,
-                                  ),
-                            );
-                          }}
-                        />
+                        </div>
                         <LessonEditor
                           nested
                           {...nestedInserts(c.body.from)}
@@ -403,17 +466,24 @@ export function LessonEditor({
                         />
                       </Stack>
                     ) : (
-                      <Text size="sm" c="dimmed">
-                        {block.kind === 'imports'
-                          ? 'De bestaande imports blijven behouden. Nieuwe ondersteunde onderdelen worden automatisch gekoppeld.'
-                          : 'Dit onderdeel blijft ongewijzigd. Je kunt de tekst eromheen visueel bewerken.'}
-                      </Text>
+                      <Stack gap={4}>
+                        <Text size="sm" c="dimmed">
+                          <b>{label}</b> kun je alleen in de broncode aanpassen;
+                          de tekst eromheen bewerk je gewoon hier.
+                        </Text>
+                        <ImageProblems source={raw} onAction={handleImage} />
+                      </Stack>
                     )}
-                  </Paper>
+                  </div>
                 )}
               </div>
             );
           })}
+          {menu === 'inline' && nested && (
+            <div className="lesson-add">
+              <BlockMenu compact site={site} onPick={insertBlock} />
+            </div>
+          )}
         </>
       )}
       <Modal
@@ -439,7 +509,9 @@ export function LessonEditor({
         closeOnEscape={!imageBusy}
         closeOnClickOutside={!imageBusy}
         withCloseButton={!imageBusy}
-        title="Afbeelding toevoegen"
+        title={
+          replacing === null ? 'Afbeelding toevoegen' : 'Afbeelding vervangen'
+        }
       >
         <Stack>
           <Text size="sm">
@@ -509,10 +581,14 @@ export function LessonEditor({
                 const url = imageFile
                   ? await onUploadImage!(imageFile)
                   : imageUrl.trim();
-                insertText(
-                  `![${escapeText(imageAlt)}](<${url.replace(/[<>]/g, encodeURIComponent)}>)`,
-                  true,
+                const problem = findImageProblems(latest.current).find(
+                  (p) => p.url === replacing,
                 );
+                if (problem)
+                  onChange(
+                    replaceImage(latest.current, problem, url, imageAlt),
+                  );
+                else insertText(markdownImage(url, imageAlt), true);
                 setImageOpen(false);
                 setImageFile(null);
                 setImageUrl('');
@@ -524,12 +600,47 @@ export function LessonEditor({
               }
             }}
           >
-            {imageFile ? 'Uploaden en invoegen' : 'Afbeelding invoegen'}
+            {replacing !== null
+              ? 'Vervangen'
+              : imageFile
+                ? 'Uploaden en invoegen'
+                : 'Afbeelding invoegen'}
           </Button>
         </Stack>
       </Modal>
     </Stack>
   );
+}
+function ImageProblems({
+  source,
+  onAction,
+}: {
+  source: string;
+  onAction: (action: ImageAction) => void;
+}) {
+  return findImageProblems(source).map(({ url, alt }, index) => (
+    <Group key={index} gap="xs" className={IMAGE_PROBLEM_CLASS}>
+      <Text size="sm">
+        {alt ? `Afbeelding ‘${alt}’` : 'Een afbeelding'} staat alleen op jouw
+        computer of heeft een ongeldig adres. Vervang of verwijder hem om te
+        kunnen opslaan.
+      </Text>
+      <Button
+        size="compact-xs"
+        variant="light"
+        onClick={() => onAction({ url, action: 'replace' })}
+      >
+        Afbeelding vervangen
+      </Button>
+      <Button
+        size="compact-xs"
+        variant="subtle"
+        onClick={() => onAction({ url, action: 'remove' })}
+      >
+        Afbeelding verwijderen
+      </Button>
+    </Group>
+  ));
 }
 function SourceBlock({
   source,

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockConcepts } from './studio-mock';
+import { openSettings, saveInConcept } from './editor-helpers';
 async function portal(page: Page, initial: string) {
   let content = initial,
     sha = 'file-1',
@@ -174,8 +175,9 @@ test('appearance saves retain unrelated configuration and use updated head', asy
 test('standalone page saves use pages scope', async ({ page }) => {
   const writes = await portal(page, '# Contact\n\nWelkom.');
   await page.goto('/sites/python/edit?scope=pages&path=contact.md&ref=lesson');
+  await openSettings(page);
   await page.getByLabel('Titel', { exact: true }).fill('Contact opnemen');
-  await save(page);
+  await saveInConcept(page);
   expect(writes[0].scope).toBe('pages');
 });
 test('category form saves metadata and retains custom properties', async ({
@@ -189,7 +191,7 @@ test('category form saves metadata and retains custom properties', async ({
     '/sites/python/metadata?scope=metadata&path=basis%2F_category_.json&ref=lesson',
   );
   await page.getByLabel('Categorienaam').fill('Beginnen');
-  await save(page);
+  await saveInConcept(page);
   expect(writes[0].scope).toBe('metadata');
   expect(JSON.parse(String(writes[0].content))).toEqual({
     label: 'Beginnen',

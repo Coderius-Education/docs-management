@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { mockConcepts } from './studio-mock';
+import {
+  openSaveDialog,
+  openSettings,
+  openSidePreview,
+  saveButton,
+  saveInConcept,
+} from './editor-helpers';
 import { expect, test, type Page } from '@playwright/test';
 // Onder belasting kan CodeMirror net opnieuw renderen tussen "alles selecteren"
 // en invoegen; dan komt de tekst achter de oude inhoud.
@@ -69,7 +76,7 @@ test('a visual tip survives typing and switching to source', async ({
     .getByRole('button', { name: /Snippet invoegen|Blok toevoegen/ })
     .first()
     .click();
-  await page.getByRole('menuitem', { name: /:::tip|Tip \(callout\)/ }).click();
+  await page.getByRole('menuitem', { name: 'Tip', exact: true }).click();
   const editor = page.locator('.milkdown .ProseMirror').first();
   await editor.click();
   await page.keyboard.press('Control+End');
@@ -97,7 +104,8 @@ test('typing a bullet list with empty lines stays visual', async ({
   await page.keyboard.press('Enter');
   await page.keyboard.type('Daarna.');
   await expect(editor).toContainText('Daarna.');
-  await expect(page.getByText('Bron behouden')).toHaveCount(0);
+  // A block that only opens in Broncode would be a .lesson-block.
+  await expect(page.locator('.lesson-block')).toHaveCount(0);
   await page.getByText(/^(MDX|Broncode)$/).click();
   const source = page.locator('.cm-content').first();
   await expect(source).toContainText('Daarna.');
@@ -112,6 +120,7 @@ test('preview retains Python imports and never evaluates lesson expressions', as
     '```python\nimport time\nprint(time.time())\n```\n\n{globalThis.__lessonExecuted = true}',
   );
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
+  await openSidePreview(page);
   await expect(page.locator('.mdx-preview')).toContainText('import time');
   expect(
     await page.evaluate(
@@ -132,23 +141,12 @@ test('configures a Python exercise while preserving unknown MDX', async ({
   await page
     .getByLabel('Python-code', { exact: true })
     .fill('print(`hello`)\n${literal}');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[0].content).toContain('<Unknown {...props} />');
   expect(saves[0].content).toContain('custom={retain}');
   expect(saves[0].content).toContain('${literal}');
-  await page
-    .getByRole('button', { name: 'Verder bewerken', exact: true })
-    .click();
   await page.getByLabel('Python-code', { exact: true }).fill('print(2)');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves).toHaveLength(2);
   expect(saves[1].sha).toBe('sha-2');
   expect(saves[1].content).toContain('print(2)');
@@ -224,7 +222,7 @@ test('shows an accessible single pane on a phone in dark mode', async ({
   await mockPortal(page);
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   await expect(page.locator('.ProseMirror')).toHaveCount(1);
-  await expect(page.locator('.editor-preview-secondary')).toBeHidden();
+  await expect(page.locator('.mdx-preview')).toHaveCount(0);
   await page.getByText('Voorbeeld', { exact: true }).click();
   await expect(page.locator('.mdx-preview')).toBeVisible();
   expect(
@@ -248,16 +246,12 @@ test('inserts a nested callout without moving preserved siblings outside its par
     .getByRole('button', { name: 'Blok toevoegen', exact: true })
     .click();
   await page
-    .getByRole('menuitem', { name: 'Informatie (callout)', exact: true })
+    .getByRole('menuitem', { name: 'Informatie', exact: true })
     .click();
   await expect(
     page.getByRole('textbox', { name: 'Soort blok', exact: true }),
   ).toHaveCount(2);
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[0].content).toContain('::::tip[Outer]');
   expect(saves[0].content).toContain('<Unknown {...props} />');
   expect(saves[0].content).toMatch(/::::\n\nFollowing text$/);
@@ -270,12 +264,10 @@ test('saving from main starts a titled concept and adopts it', async ({
   const { created } = await mockConcepts(page);
   await page.goto('/sites/python/edit?path=les.mdx');
   await expect(page.getByText('Gepubliceerde versie')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await page.getByText('Broncode', { exact: true }).click();
   await fillSource(page, '# Changed');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
+  await saveButton(page).click();
   // A title is required before a new concept can be saved.
   await expect(
     page.getByRole('button', { name: 'Concept opslaan', exact: true }),
@@ -294,11 +286,7 @@ test('saving from main starts a titled concept and adopts it', async ({
     .click();
   await expect(page.getByText('Concept: Nieuwe les')).toBeVisible();
   await fillSource(page, '# Again');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(created).toHaveLength(1);
   expect(saves[1]).toMatchObject({
     branch: 'concept/python-1',
@@ -311,7 +299,7 @@ test('saving from main starts a titled concept and adopts it', async ({
 test('a save conflict keeps the local text and offers retry', async ({
   page,
 }) => {
-  await mockPortal(page);
+  const saves = await mockPortal(page);
   let conflict = true;
   await page.route(
     (url) => url.pathname === '/api/sites/python/page',
@@ -327,15 +315,14 @@ test('a save conflict keeps the local text and offers retry', async ({
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   await page.getByText('Broncode', { exact: true }).click();
   await fillSource(page, '# My draft');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
+  await saveButton(page).click();
   await expect(page.getByRole('alert')).toContainText(
     'Je eigen tekst blijft bewaard',
   );
   await page.getByRole('button', { name: 'Annuleren', exact: true }).click();
   await expect(page.locator('.cm-content')).toContainText('My draft');
+  await saveInConcept(page);
+  expect(saves[0].content).toBe('# My draft');
 });
 
 test('can add a registered component inside a collapsible tip', async ({
@@ -354,11 +341,7 @@ test('can add a registered component inside a collapsible tip', async ({
     .getByRole('menuitem', { name: 'Python-oefening', exact: true })
     .click();
   await page.getByLabel('Python-code', { exact: true }).fill('print("Nested")');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   const text = saves[0].content as string;
   expect(text.indexOf('import CodeExercise')).toBeLessThan(
     text.indexOf('<details>'),
@@ -378,12 +361,13 @@ test('prevents publishing temporary image URLs pasted into source', async ({
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   await page.getByText('Broncode', { exact: true }).click();
   await fillSource(page, '![Local](blob:browser-only)');
-  await expect(page.getByRole('alert')).toContainText(
-    'tijdelijke of ongeldige URL',
+  await expect(page.locator('.editor-notice')).toContainText(
+    'tijdelijk of heeft een ongeldig adres',
   );
   await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+    page.getByRole('button', { name: 'Vervang een afbeelding', exact: true }),
+  ).toBeVisible();
+  await expect(saveButton(page)).toBeDisabled();
 });
 
 test('opens a real Python lesson without producing a diff on view switches', async ({
@@ -398,18 +382,14 @@ test('opens a real Python lesson without producing a diff on view switches', asy
   await expect(
     page.getByLabel('Python-code', { exact: true }).first(),
   ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await page.screenshot({
     path: testInfo.outputPath('teacher-desktop.png'),
     fullPage: false,
   });
   await page.getByText('Broncode', { exact: true }).click();
   await page.getByText('Bewerken', { exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
 });
 
 test('loads a different document when the route changes and retains in-flight edits', async ({
@@ -444,26 +424,15 @@ test('loads a different document when the route changes and retains in-flight ed
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   await page.getByText('Broncode', { exact: true }).click();
   await fillSource(page, '# First change');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
+  await saveButton(page).click();
   await expect.poll(() => !!release).toBe(true);
-  // Model a late input transaction while the save request is outstanding.
   await fillSource(page, '# Newer local change');
   release!();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Verder bewerken', exact: true })
-    .click();
+  await expect(page.getByText('Niet opgeslagen')).toBeVisible();
   await expect(page.locator('.cm-content')).toContainText('Newer local change');
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeEnabled();
+  await expect(saveButton(page)).toBeEnabled();
   await fillSource(page, '# First change');
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await page.evaluate(() => {
     window.history.pushState(
       { idx: (window.history.state?.idx ?? 0) + 1 },
@@ -493,11 +462,7 @@ test('creates an exercise lesson through the portal and saves it as a new file',
     .getByRole('button', { name: 'Openen in editor', exact: true })
     .click();
   await expect(page.getByLabel('Uitklaptitel')).toBeVisible();
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[0]).toMatchObject({
     path: '01-mijn-nieuwe-les.mdx',
     branch: 'lesson',
@@ -519,9 +484,7 @@ test('invalid frontmatter stays in source recovery instead of entering Markdown 
     .getByRole('button', { name: 'Broncode openen', exact: true })
     .click();
   await expect(page.locator('.cm-content')).toContainText('- invalid');
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
 });
 
 const uploadPng = Buffer.from(
@@ -575,12 +538,13 @@ test('uploads an image to a new draft from main, previews it and saves the lesso
   expect(uploaded).toContain(createdBranch);
   expect(uploaded).toContain('diagram.png');
   await expect(page).toHaveURL(/ref=concept%2Fpython-1/);
+  await openSidePreview(page);
   const img = page.locator('.mdx-preview img');
   await expect(img).toHaveAttribute('alt', 'Schema van de les');
   await expect
     .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
     .toBe(1);
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
+  await openSaveDialog(page);
   await page.getByRole('textbox', { name: 'Concept', exact: true }).click();
   await expect(
     page.getByRole('option', { name: 'Afbeelding bij les.mdx', exact: true }),
@@ -650,11 +614,7 @@ test('an upload failure keeps the selected file and text for retry inside a nest
     .getByRole('button', { name: 'Uploaden en invoegen', exact: true })
     .click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[0].content).toMatch(
     /Existing text[\s\S]*image-1234567890abcdef.png[\s\S]*<\/details>/,
   );
@@ -710,16 +670,13 @@ test('a new unsaved lesson retains its uploaded image and draft branch after rec
   await page
     .getByRole('button', { name: 'Concept herstellen', exact: true })
     .click();
+  await openSidePreview(page);
   await expect(page.locator('.mdx-preview')).toContainText('Unsaved text');
   await expect(page.locator('.mdx-preview img')).toHaveAttribute(
     'alt',
     'New image',
   );
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[0]).toMatchObject({ branch, sha: null, path: 'folder/new.mdx' });
   expect(saves[0].content).toContain('Unsaved text');
   expect(saves[0].content).toContain('./new-1234567890abcdef.png');

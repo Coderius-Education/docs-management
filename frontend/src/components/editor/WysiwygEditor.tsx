@@ -11,7 +11,12 @@ import {
   paragraphSchema,
 } from '@milkdown/kit/preset/commonmark';
 import type { Ctx } from '@milkdown/kit/ctx';
-import { resolveAsset, type AssetContext } from '../../lib/authoring/assets';
+import {
+  persistentImage,
+  resolveAsset,
+  type AssetContext,
+} from '../../lib/authoring/assets';
+import { imageNotice } from './imageNotice';
 import type { Cut } from '../../lib/authoring/insertion';
 import type { RequestSiteLink } from './SiteLinkPicker';
 import { $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
@@ -212,7 +217,14 @@ export const WysiwygEditor = forwardRef<
             img.alt = String(currentNode.attrs.alt ?? '');
             img.style.maxWidth = '100%';
             dom.replaceChildren(img);
-          } else
+          } else if (!persistentImage(String(currentNode.attrs.src ?? '')))
+            dom.replaceChildren(
+              imageNotice(
+                String(currentNode.attrs.src ?? ''),
+                String(currentNode.attrs.alt ?? ''),
+              ),
+            );
+          else
             dom.textContent = `Afbeelding: ${currentNode.attrs.alt || currentNode.attrs.src} — controleer in het cursusvoorbeeld`;
         };
         update();

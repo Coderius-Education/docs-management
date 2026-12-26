@@ -95,6 +95,9 @@ export function replaceRange(source: string, r: Range, text: string): string {
     throw new Error('De bron is gewijzigd; open het blok opnieuw.');
   return source.slice(0, r.from) + text + source.slice(r.to);
 }
+export function escapeText(value: string): string {
+  return value.replace(/[\\*_[\]<>`{}]/g, '\\$&').replace(/\r?\n/g, ' ');
+}
 export function textContent(node: LessonNode): string {
   return node.value ?? node.children?.map(textContent).join('') ?? '';
 }
