@@ -35,7 +35,20 @@ export interface LessonNode {
 const processor = createProcessor({
   remarkPlugins: [remarkGfm, remarkDirective],
 });
+// The page, its preview and the suggestions read the same text after every key.
+const RECENT = 6;
+const recent = new Map<string, LessonNode>();
+
+/** The tree is shared between callers: read it, never change it. */
 export function parseTree(source: string): LessonNode {
+  const known = recent.get(source);
+  if (known) return known;
+  const tree = parseSource(source);
+  recent.set(source, tree);
+  if (recent.size > RECENT) recent.delete(recent.keys().next().value!);
+  return tree;
+}
+function parseSource(source: string): LessonNode {
   // Docusaurus' MDX compatibility accepts legacy heading IDs. Escape the brace
   // for the MDX parser, then map every AST range back to the original source.
   const insertions: number[] = [];
