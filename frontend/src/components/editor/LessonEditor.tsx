@@ -89,6 +89,11 @@ export function LessonEditor({
   const inFile = (at: number) => (offset === undefined ? undefined : offset + at);
   const doc = useMemo(() => parseLesson(value, site), [value, site]);
   const imports = { ...inheritedImports, ...doc.imports };
+  // An empty page is an empty text block: with an editor of its own, the first
+  // letter would replace that editor and the rest of the typing would be lost.
+  const shown: LessonBlock[] = doc.blocks.length
+    ? doc.blocks
+    : [{ from: 0, to: value.length, kind: 'markdown', node: { type: 'root' } }];
   const active = useRef<number | null>(null);
   const editors = useRef(new Map<number, MarkdownHandle>());
   const [sourceIndex, setSourceIndex] = useState<number | null>(null);
@@ -234,16 +239,7 @@ export function LessonEditor({
             </Group>
           )}
           {failure && <Alert color="red">{failure}</Alert>}
-          {!doc.blocks.length && (
-            <WysiwygEditor
-              assetContext={assetContext}
-              onSiteLink={requestSiteLink}
-              value={value}
-              offset={offset}
-              onChange={onChange}
-            />
-          )}
-          {doc.blocks.map((block, index) => {
+          {shown.map((block, index) => {
             const raw = value.slice(block.from, block.to);
             const model = componentModel(block.node, site, imports);
             const code = codeModel(block.node, value);

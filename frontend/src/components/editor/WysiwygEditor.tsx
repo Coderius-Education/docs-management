@@ -20,7 +20,7 @@ import { createPlaceFinder } from '../../lib/suggestions/visibleText';
 import { SuggestionMarkers } from '../suggestions/BlockSuggestions';
 import { ID_ATTRIBUTE, markAttributes, markedIds, openMark, opensCard, TARGET_ID } from '../suggestions/marks';
 import { useSuggestionsContext } from '../suggestions/SuggestionsContext';
-import { $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
+import { $node, $prose, $view, insert, replaceAll } from '@milkdown/kit/utils';
 import { Alert, Loader } from '@mantine/core';
 import {
   forwardRef,
@@ -220,8 +220,10 @@ export const WysiwygEditor = forwardRef<
     );
     // Milkdown schrijft een lege alinea als `<br />`. Voor MDX is dat JSX, en
     // dan wordt de hele lijst eromheen een bronblok.
-    crepe.editor.use(
-      paragraphSchema.extendSchema((prev) => (ctx) => {
+    // Niet met extendSchema: dat zet de alinea achter de kop in het schema, en
+    // dan maakt Enter een kop.
+    crepe.editor.config((ctx) =>
+      ctx.update(paragraphSchema.key, (prev) => (ctx) => {
         const base = prev(ctx);
         return {
           ...base,
@@ -233,6 +235,25 @@ export const WysiwygEditor = forwardRef<
           },
         };
       }),
+    );
+    // Zonder tekst blijft er dan niets over, en Milkdown kan een document zonder
+    // `children` niet wegschrijven.
+    crepe.editor.use(
+      $node('doc', () => ({
+        content: 'block+',
+        parseMarkdown: {
+          match: ({ type }) => type === 'root',
+          runner: (state, node, type) => {
+            state.injectRoot(node, type);
+          },
+        },
+        toMarkdown: {
+          match: (node) => node.type.name === 'doc',
+          runner: (state, node) => {
+            state.openNode('root', undefined, { children: [] }).next(node.content);
+          },
+        },
+      })),
     );
     crepe.editor.use(
       $view(imageSchema.node, () => (node) => {
