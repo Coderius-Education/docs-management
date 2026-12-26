@@ -5,6 +5,7 @@ import { Crepe, CrepeFeature } from '@milkdown/crepe';
 import { parserCtx, serializerCtx, editorViewCtx } from '@milkdown/kit/core';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
+import { indentPlugin } from '@milkdown/kit/plugin/indent';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import {
   imageSchema,
@@ -217,6 +218,34 @@ export const WysiwygEditor = forwardRef<
         ...prev,
         uploader: async () => [],
       })),
+    );
+    // Tab typt geen spaties: waar lijst of tabel er niets mee doet, gaat de focus
+    // verder. Na Escape gebeurt dat overal; in codeblokken regelt CodeMirror dat.
+    void crepe.editor.remove(indentPlugin);
+    let leaving = false;
+    crepe.editor.use(
+      $prose(
+        () =>
+          new Plugin({
+            props: {
+              attributes: {
+                'aria-description': 'Druk op Escape en daarna op Tab om de tekst te verlaten.',
+              },
+              handleDOMEvents: {
+                // Blijft gelden bij meer keer Tab: een tabel heeft eigen knoppen.
+                keydown(_view, event) {
+                  if (event.key === 'Tab') return leaving;
+                  if (event.key !== 'Shift') leaving = event.key === 'Escape';
+                  return false;
+                },
+                mousedown() {
+                  leaving = false;
+                  return false;
+                },
+              },
+            },
+          }),
+      ),
     );
     // Milkdown schrijft een lege alinea als `<br />`. Voor MDX is dat JSX, en
     // dan wordt de hele lijst eromheen een bronblok.

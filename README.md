@@ -156,6 +156,13 @@ ook de les op** om de verwijzing te bewaren. Verwijderen uit de les verwijdert h
 gecommitte bestand niet automatisch. Tijdelijke `blob:`- en `data:`-afbeeldingen
 blijven geblokkeerd bij opslaan.
 
+### Met het toetsenbord uit de tekst
+
+`Tab` verlaat gewone tekst. In een lijst springt `Tab` in, in een tabel gaat het
+naar de volgende cel en in code voegt het een inspringing toe. Druk daar eerst op
+`Escape`; de volgende `Tab` of `Shift` + `Tab` verlaat dan de tekst (in code binnen
+twee seconden).
+
 ### Suggesties in de tekst
 
 De editor kijkt de pagina na terwijl je typt en zet een dunne streep onder tekst

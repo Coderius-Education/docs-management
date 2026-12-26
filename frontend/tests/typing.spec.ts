@@ -28,6 +28,8 @@ async function source(page: Page) {
   return (await lines.locator('.cm-line').allTextContents()).join('\n').trim();
 }
 
+const hasFocus = (text: Locator) => text.evaluate((el) => el.contains(document.activeElement));
+
 test.describe('Enter and typing make paragraphs', () => {
   test('after a paragraph', async ({ page }) => {
     const text = await open(page, 'Een.\n');
@@ -89,5 +91,76 @@ test.describe('Enter and typing make paragraphs', () => {
     const saved = await source(page);
     expect(saved).not.toContain('<br');
     expect(saved).toMatch(/^Een\.\n+Twee$/);
+  });
+});
+
+test.describe('Tab', () => {
+  for (const key of ['Tab', 'Shift+Tab'])
+    test(`${key} leaves normal text without changing it`, async ({ page }) => {
+      const text = await open(page, 'Een.\n');
+      await text.getByText('Een.').click();
+      await page.keyboard.press(key);
+      expect(await hasFocus(text)).toBe(false);
+      expect(await source(page)).toBe('Een.');
+    });
+
+  test('indents in a list, and Escape then Tab leaves', async ({ page }) => {
+    const text = await open(page, '- een\n- twee\n');
+    await text.getByText('twee').click();
+    await page.keyboard.press('Tab');
+    await expect(text.locator('li li')).toHaveText('twee');
+    await page.keyboard.press('Shift+Tab');
+    await expect(text.locator('li li')).toHaveCount(0);
+    expect(await hasFocus(text)).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await hasFocus(text)).toBe(false);
+    expect(await source(page)).toMatch(/^[-*] een\n+[-*] twee$/);
+  });
+
+  test('walks through table cells, and Escape then Tab or Shift+Tab leaves', async ({ page }) => {
+    const text = await open(page, '| a | b |\n| --- | --- |\n| c | d |\n');
+    await text.getByText('c', { exact: true }).click();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('nieuw');
+    await expect(text.locator('td').nth(1)).toHaveText('nieuw');
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await text.getByText('c', { exact: true }).click();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press(key);
+      expect(await hasFocus(text)).toBe(false);
+    }
+    // Typing after Escape takes Tab back into use.
+    await text.getByText('c', { exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.type('c');
+    await page.keyboard.press('Tab');
+    expect(await hasFocus(text)).toBe(true);
+  });
+
+  test('indents in code, and Escape then Tab leaves the code', async ({ page }) => {
+    const text = await open(page, '- een\n\n  ```text\n  regel\n  ```\n');
+    const code = text.locator('.cm-content');
+    await code.getByText('regel').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Tab');
+    await expect(code.locator('.cm-line').first()).toHaveText(/^\s+regel$/);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await hasFocus(code)).toBe(false);
+  });
+
+  test('Escape in the text keeps full screen, outside it closes full screen', async ({ page }) => {
+    const text = await open(page, '- een\n- twee\n');
+    await page.getByRole('button', { name: 'Volledig scherm' }).click();
+    const leave = page.getByRole('button', { name: /sluiten|verlaten/i }).first();
+    await expect(leave).toBeVisible();
+    await text.getByText('twee').click();
+    await page.keyboard.press('Escape');
+    await expect(leave).toBeVisible();
+    await page.keyboard.press('Shift+Tab');
+    expect(await hasFocus(text)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Volledig scherm' })).toBeVisible();
   });
 });
