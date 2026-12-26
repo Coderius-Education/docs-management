@@ -17,6 +17,19 @@
 .lesson-editor .milkdown .ProseMirror h1 {
   font-size: 2rem;
 }
+.lesson-editor .milkdown .ProseMirror h2 {
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.lesson-editor .milkdown .ProseMirror h3 {
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+.lesson-editor .milkdown .ProseMirror :is(h4, h5, h6) {
+  font-size: 1.1rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
 .lesson-editor .milkdown .ProseMirror p {
   margin: 0.65em 0;
 }
@@ -243,6 +256,12 @@ span.image-problem button {
 }
 .editor-toolbar-save {
   flex-shrink: 0;
+}
+.mantine-Button-root.editor-suggestions-button {
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-3));
+}
+.editor-toolbar-obstacle .mantine-Button-root {
+  color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
 }
 .editor-suggestions-count {
   display: none;

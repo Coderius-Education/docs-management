@@ -16,12 +16,14 @@ import {
 import { useDisclosure, useLocalStorage } from '@mantine/hooks';
 import {
   IconChevronDown,
-  IconFlask,
   IconFileText,
+  IconFlask,
   IconFolder,
   IconFolderOpen,
   IconHome,
   IconLayoutDashboard,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconLogout,
   IconMoon,
   IconPackages,
@@ -133,14 +135,20 @@ export function Layout() {
                 size="sm"
               />
               {editingRoute && (
-                <Burger
-                  opened={menuOpen}
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
                   onClick={() => setEditingMenu(menuOpen ? 'dicht' : 'open')}
                   visibleFrom="sm"
                   aria-label={menuOpen ? 'Navigatie sluiten' : 'Navigatie openen'}
                   aria-expanded={menuOpen}
-                  size="sm"
-                />
+                >
+                  {menuOpen ? (
+                    <IconLayoutSidebarLeftCollapse size={20} />
+                  ) : (
+                    <IconLayoutSidebarLeftExpand size={20} />
+                  )}
+                </ActionIcon>
               )}
               <Title order={4} style={{ fontSize: 'clamp(14px, 3vw, 18px)' }}>
                 Coderius Docs Beheer

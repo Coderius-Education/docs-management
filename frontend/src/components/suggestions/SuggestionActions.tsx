@@ -33,6 +33,7 @@ export function SuggestionActions({
           size="compact-sm"
           variant="subtle"
           color="gray"
+          className="suggestie-negeren"
           aria-label={`Negeren: ${title}`}
           onClick={() => {
             state.ignore(suggestion);

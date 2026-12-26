@@ -17,6 +17,7 @@ export function SuggestionMarkers({ items }: { items: Suggestion[] }) {
           size="compact-xs"
           variant="light"
           color={item.severity === 'blocking' ? 'red' : 'gray'}
+          className={item.severity === 'blocking' ? 'suggestie-moet' : 'suggestie-negeren'}
           {...{ [ID_ATTRIBUTE]: item.id }}
           onClick={(event) => state.open(item.id, { focus: event.detail === 0 })}
         >

@@ -1,7 +1,7 @@
 // Findings of the check (CI) as suggestions. They belong to the saved version
 // the check read, so they are placed there and then followed to the text of now.
 import type { CiMelding } from '../../api/git';
-import { meldingTitel, REGEL_TITEL } from '../meldingen';
+import { meldingTitel, REGEL_TITEL, unknownWord } from '../meldingen';
 import { createLocator, lineRange } from './edits';
 import type { Draft } from './ids';
 import type { TextRange } from './types';
@@ -18,11 +18,6 @@ const sentence = (text: string) => {
   const trimmed = text.trim();
   return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}${/[.!?]$/.test(trimmed) ? '' : '.'}`;
 };
-
-function unknownWord(message: string): string | undefined {
-  const match = message.match(/unknown word\s*[:(]\s*"?([^)"]+)|onbekend woord:?\s*['"(]?([^'")]+)/i);
-  return (match?.[1] ?? match?.[2])?.trim();
-}
 
 function wordInLine(saved: string, line: TextRange, word: string, column?: number | null): TextRange | null {
   const text = saved.slice(line.from, line.to);

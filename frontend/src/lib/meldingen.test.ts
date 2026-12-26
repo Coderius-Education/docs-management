@@ -85,6 +85,11 @@ describe('todoGroups', () => {
     ]);
   });
 
+  it('says in Dutch which word is unknown', () => {
+    const spelling = melding({ title: 'spelling', message: 'Unknown word (lusjee)' });
+    expect(todoGroups([spelling], 'b', null)[0].items[0].message).toBe('"lusjee" staat niet in de woordenlijst.');
+  });
+
   it('names a failed check that explains nothing', () => {
     const names = (reason: string) => todoGroups([], 'b', reason).flatMap((g) => g.items.map((i) => i.title));
     expect(names('Controle mislukt: build, test.')).toEqual(['Niet gelukt: Automatische tests']);

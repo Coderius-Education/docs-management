@@ -49,3 +49,9 @@
 .suggestie-titel:hover {
   text-decoration: underline;
 }
+.mantine-Button-root.suggestie-negeren {
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-3));
+}
+.mantine-Button-root.suggestie-moet {
+  color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+}

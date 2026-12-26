@@ -32,6 +32,12 @@ export function meldingTitel(melding: Pick<CiMelding, 'title' | 'check'>): strin
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
+/** cspell reports in English; the word is all a teacher needs. */
+export function unknownWord(message: string): string | undefined {
+  const match = message.match(/unknown word\s*[:(]\s*"?([^)"]+)|onbekend woord:?\s*['"(]?([^'")]+)/i);
+  return (match?.[1] ?? match?.[2])?.trim();
+}
+
 /**
  * The failed jobs the server names as the reason it refuses to publish
  * (publish_block_reason in backend/app/github/pulls.py).
@@ -91,6 +97,7 @@ export function todoGroups(
 
   for (const melding of meldingen) {
     const { file, page } = melding;
+    const word = unknownWord(melding.message);
     add(
       file
         ? {
@@ -104,7 +111,7 @@ export function todoGroups(
           : general,
       {
         title: meldingTitel(melding),
-        message: melding.message,
+        message: word ? `"${word}" staat niet in de woordenlijst.` : melding.message,
         blocking: melding.level === 'error' && blocking.includes(melding.check),
         line: melding.line,
         link: editorLink(melding, branch),
