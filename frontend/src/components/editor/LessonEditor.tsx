@@ -24,11 +24,15 @@ import {
 } from '../../lib/authoring/components';
 import {
   findImageProblems,
-  markdownImage,
   persistentImage,
-  replaceImage,
   type AssetContext,
+  type ImageProblem,
 } from '../../lib/authoring/assets';
+import {
+  imageAlt as altOf,
+  markdownImage,
+  replaceImage,
+} from '../../lib/authoring/imageRepair';
 import { escapeText } from '../../lib/authoring/syntax';
 import {
   applySplice,
@@ -212,9 +216,9 @@ export function LessonEditor({
     if (onInsertTabs) onInsertTabs(point);
     else commitInsert(insertTabs(applySplice(value, point), point.at), point);
   }
-  function openImageDialog(problem?: { url: string; alt: string }) {
+  function openImageDialog(problem?: ImageProblem) {
     setReplacing(problem?.url ?? null);
-    setImageAlt(problem?.alt ?? '');
+    setImageAlt(problem ? altOf(value, problem) : '');
     setImageUrl('');
     setImageFile(null);
     setImageError('');
@@ -618,29 +622,33 @@ function ImageProblems({
   source: string;
   onAction: (action: ImageAction) => void;
 }) {
-  return findImageProblems(source).map(({ url, alt }, index) => (
-    <Group key={index} gap="xs" className={IMAGE_PROBLEM_CLASS}>
-      <Text size="sm">
-        {alt ? `Afbeelding ‘${alt}’` : 'Een afbeelding'} staat alleen op jouw
-        computer of heeft een ongeldig adres. Vervang of verwijder hem om te
-        kunnen opslaan.
-      </Text>
-      <Button
-        size="compact-xs"
-        variant="light"
-        onClick={() => onAction({ url, action: 'replace' })}
-      >
-        Afbeelding vervangen
-      </Button>
-      <Button
-        size="compact-xs"
-        variant="subtle"
-        onClick={() => onAction({ url, action: 'remove' })}
-      >
-        Afbeelding verwijderen
-      </Button>
-    </Group>
-  ));
+  return findImageProblems(source).map((problem, index) => {
+    const { url } = problem;
+    const alt = altOf(source, problem);
+    return (
+      <Group key={index} gap="xs" className={IMAGE_PROBLEM_CLASS}>
+        <Text size="sm">
+          {alt ? `Afbeelding ‘${alt}’` : 'Een afbeelding'} staat alleen op jouw
+          computer of heeft een ongeldig adres. Vervang of verwijder hem om te
+          kunnen opslaan.
+        </Text>
+        <Button
+          size="compact-xs"
+          variant="light"
+          onClick={() => onAction({ url, action: 'replace' })}
+        >
+          Afbeelding vervangen
+        </Button>
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          onClick={() => onAction({ url, action: 'remove' })}
+        >
+          Afbeelding verwijderen
+        </Button>
+      </Group>
+    );
+  });
 }
 function SourceBlock({
   source,

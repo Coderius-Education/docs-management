@@ -9,7 +9,7 @@ import {
   Text,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconHistory } from '@tabler/icons-react';
+import { IconBulb, IconHistory } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -90,6 +90,11 @@ import {
   type SaveFailure,
 } from '../lib/pageSave';
 import { folderLabel } from '../lib/authoring/folders';
+import { SuggestionsCounter } from '../components/suggestions/SuggestionsCounter';
+import { SuggestionsPanel } from '../components/suggestions/SuggestionsPanel';
+import { SuggestionsProvider } from '../components/suggestions/SuggestionsContext';
+import { useSuggestions } from '../lib/suggestions/useSuggestions';
+import type { Suggestion } from '../lib/suggestions/types';
 import { whenReady, whenSettled } from '../lib/whenReady';
 
 export function EditorPage() {
@@ -125,7 +130,7 @@ function PageEditor() {
   if (!path)
     return <Alert color="orange">Kies eerst een pagina om te bewerken.</Alert>;
   if (!isNew && isLoading) return <Loader aria-label="Pagina laden" />;
-  if (!isNew && (!page || error))
+  if (!isNew && !page)
     return (
       <Alert color="red" title="Pagina niet geladen">
         <Text>{String(error ?? 'Pagina niet gevonden.')}</Text>
@@ -612,6 +617,26 @@ function EditorSession({
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, []);
+  const [params] = useSearchParams();
+  const suggestions = useSuggestions({
+    content,
+    onChange: setContent,
+    site,
+    scope,
+    path,
+    branch: baseline.branch,
+    line: Number(params.get('regel')) || undefined,
+    enabled: !recovery,
+  });
+  function openSuggestion(suggestion: Suggestion) {
+    if (suggestion.field) {
+      goToSetting(suggestion.field);
+      return false;
+    }
+    // A drawer covers the text the suggestion is about.
+    if (panel.drawer) panel.close();
+    if (mode === 'preview') setMode(problem ? 'raw' : 'visual');
+  }
   const siteInfo = sites?.find((s) => s.slug === site);
   const previewOrigin = previews?.find(
     (p) => p.site === site && p.branch === baseline.branch,
@@ -719,6 +744,22 @@ function EditorSession({
                 }
               : undefined
           }
+          suggestions={
+            hasPanel && (
+              <SuggestionsCounter
+                state={suggestions}
+                opened={panel.open && panel.tab === 'suggesties'}
+                onClick={() => panel.toggle('suggesties')}
+                className="editor-suggestions-button"
+                leftSection={<IconBulb size={14} aria-hidden />}
+                rightSection={
+                  <span aria-hidden className="editor-suggestions-count">
+                    {suggestions.suggestions.length}
+                  </span>
+                }
+              />
+            )
+          }
           previewOrigin={previewOrigin}
           focus={focus}
           onToggleFocus={toggleFocus}
@@ -780,80 +821,92 @@ function EditorSession({
           </Paper>
         )}
         {!recovery && (
-          <div
-            className={
-              hasPanel && panel.open && !panel.drawer
-                ? 'editor-workspace has-panel'
-                : 'editor-workspace'
-            }
-          >
-            <div className={`editor-pane editor-pane-${mode}`}>
-              {mode === 'preview' ? (
-                preview
-              ) : mode === 'raw' ? (
-                <Stack gap="xs">
-                  {problemNotice}
-                  {images.length > 0 && (
-                    <EditorNotice
-                      actions={
-                        <Button
-                          size="compact-sm"
-                          variant="light"
-                          onClick={goToImage}
-                        >
-                          Naar de afbeelding
-                        </Button>
-                      }
-                    >
-                      {images.length === 1
-                        ? 'Eén afbeelding is tijdelijk of heeft een ongeldig adres.'
-                        : `${images.length} afbeeldingen zijn tijdelijk of hebben een ongeldig adres.`}{' '}
-                      Gebruik een afbeelding uit de cursus of een https-adres.
-                    </EditorNotice>
-                  )}
-                  <RawEditor ref={raw} value={content} onChange={setContent} />
-                </Stack>
-              ) : problem ? (
-                problemNotice
-              ) : scope === 'metadata' ? (
-                <MetadataEditor
-                  value={content}
-                  path={path}
-                  onChange={setContent}
-                />
-              ) : (
-                <SiteLinkProvider site={site}>
-                  <LessonEditor
-                    menu="none"
-                    onUploadImage={upload}
-                    assetContext={{
-                      site,
-                      scope,
-                      domain: siteHost(siteInfo),
-                      path,
-                      branch: baseline.branch,
-                      previewOrigin,
-                    }}
-                    site={site}
-                    value={split.body}
-                    onChange={(body) =>
-                      setContent(
-                        joinFrontmatter(split, split.frontmatter, body),
-                      )
-                    }
+          <SuggestionsProvider state={suggestions}>
+            <div
+              className={
+                hasPanel && panel.open && !panel.drawer
+                  ? 'editor-workspace has-panel'
+                  : 'editor-workspace'
+              }
+            >
+              <div className={`editor-pane editor-pane-${mode}`}>
+                {mode === 'preview' ? (
+                  preview
+                ) : mode === 'raw' ? (
+                  <Stack gap="xs">
+                    {problemNotice}
+                    {images.length > 0 && (
+                      <EditorNotice
+                        actions={
+                          <Button
+                            size="compact-sm"
+                            variant="light"
+                            onClick={goToImage}
+                          >
+                            Naar de afbeelding
+                          </Button>
+                        }
+                      >
+                        {images.length === 1
+                          ? 'Eén afbeelding is tijdelijk of heeft een ongeldig adres.'
+                          : `${images.length} afbeeldingen zijn tijdelijk of hebben een ongeldig adres.`}{' '}
+                        Gebruik een afbeelding uit de cursus of een https-adres.
+                      </EditorNotice>
+                    )}
+                    <RawEditor
+                      ref={raw}
+                      value={content}
+                      onChange={setContent}
+                    />
+                  </Stack>
+                ) : problem ? (
+                  problemNotice
+                ) : scope === 'metadata' ? (
+                  <MetadataEditor
+                    value={content}
+                    path={path}
+                    onChange={setContent}
                   />
-                </SiteLinkProvider>
+                ) : (
+                  <SiteLinkProvider site={site}>
+                    <LessonEditor
+                      menu="none"
+                      onUploadImage={upload}
+                      assetContext={{
+                        site,
+                        scope,
+                        domain: siteHost(siteInfo),
+                        path,
+                        branch: baseline.branch,
+                        previewOrigin,
+                      }}
+                      site={site}
+                      value={split.body}
+                      onChange={(body) =>
+                        setContent(
+                          joinFrontmatter(split, split.frontmatter, body),
+                        )
+                      }
+                    />
+                  </SiteLinkProvider>
+                )}
+              </div>
+              {hasPanel && (
+                <EditorSidePanel
+                  panel={panel}
+                  settings={settings}
+                  settingsMark={settingsMark}
+                  suggestions={
+                    <SuggestionsPanel
+                      state={suggestions}
+                      onOpen={openSuggestion}
+                    />
+                  }
+                  preview={mode === 'preview' ? undefined : preview}
+                />
               )}
             </div>
-            {hasPanel && (
-              <EditorSidePanel
-                panel={panel}
-                settings={settings}
-                settingsMark={settingsMark}
-                preview={mode === 'preview' ? undefined : preview}
-              />
-            )}
-          </div>
+          </SuggestionsProvider>
         )}
         {saveOpen && (
           <SaveModal

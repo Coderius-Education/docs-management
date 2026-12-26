@@ -128,7 +128,7 @@ voegt een onderdeel bij het actieve tekstblok in; de blokken staan in groepen
 De werkbalk toont de titel van de les, of alles is opgeslagen en in welk concept
 je werkt. Zeldzame acties (opslaan met omschrijving, cursusvoorbeeld, volledig
 scherm) staan onder **Meer acties** (`…`). **Instellingen** opent het zijpaneel
-met de tabbladen Instellingen en Voorbeeld. Het paneel begint dicht, onthoudt of
+met de tabbladen Instellingen, Suggesties en Voorbeeld. Het paneel begint dicht, onthoudt of
 het open stond en is op een telefoon een schermvullende lade.
 
 In het tabblad Instellingen staan titel, naam in menu, volgorde en beschrijving

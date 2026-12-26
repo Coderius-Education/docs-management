@@ -1,12 +1,5 @@
-import {
-  escapeText,
-  parseTree,
-  range,
-  replaceRange,
-  type LessonNode,
-  type Range,
-} from './syntax';
-import { sectionBindings } from './homepage';
+import { parseTree, range, type LessonNode, type Range } from './syntax';
+import { sectionBindings, sectionModule } from './homepage';
 import { attributes, literal } from './components';
 export interface AssetContext {
   scope?: 'docs' | 'pages' | 'homepage' | 'metadata';
@@ -31,12 +24,7 @@ export function resolveAsset(
 ): string | undefined {
   if (!persistentImage(url)) return undefined;
   if (/^https?:\/\//i.test(url)) return url;
-  if (
-    context.scope === 'homepage' &&
-    context.site &&
-    url.startsWith('/managed/')
-  )
-    return `/api/sites/${encodeURIComponent(context.site)}/assets?${new URLSearchParams({ scope: 'homepage', path: url.slice('/managed/'.length), ref: context.branch ?? 'main' })}`;
+  if (context.scope === 'homepage' && context.site && url.startsWith('/managed/')) return `/api/sites/${encodeURIComponent(context.site)}/assets?${new URLSearchParams({scope:'homepage',path:url.slice('/managed/'.length),ref:context.branch??'main'})}`;
   if (
     context.site &&
     context.path &&
@@ -58,9 +46,7 @@ export function resolveAsset(
           {
             path: decodeURIComponent(target.pathname.slice(1)),
             ref: context.branch ?? 'main',
-            ...(context.scope && context.scope !== 'docs'
-              ? { scope: context.scope }
-              : {}),
+            ...(context.scope && context.scope !== 'docs' ? { scope: context.scope } : {}),
           },
         )}`;
       }
@@ -87,16 +73,17 @@ export function resolveAsset(
 
 export interface ImageProblem extends Range {
   url: string;
-  alt: string;
-  /** Set for <img> and <Picture>, whose other attributes must survive a replacement. */
-  attributes?: { src: Range; alt?: Range };
 }
 
-/** Images that would break after saving, with their place in the source. */
-export function findImageProblems(source: string): ImageProblem[] {
+export function imageProblems(source: string): string[] {
+  return findImageProblems(source).map((problem) => problem.url);
+}
+
+/** The same images with their place; `parsed` saves parsing the source again. */
+export function findImageProblems(source: string, parsed?: LessonNode): ImageProblem[] {
   try {
-    const tree = parseTree(source);
-    const bindings = sectionBindings(source);
+    const tree = parsed ?? parseTree(source);
+    const bindings = source.includes(sectionModule) ? sectionBindings(source) : {};
     const issues: ImageProblem[] = [];
     const definitions = new Map(
       (tree.children ?? [])
@@ -110,30 +97,17 @@ export function findImageProblems(source: string): ImageProblem[] {
           : node.type === 'imageReference'
             ? definitions.get(node.identifier)
             : undefined;
-      let alt = node.alt ?? '';
-      let found: ImageProblem['attributes'];
       if (node.name === 'img' || bindings[node.name ?? ''] === 'Picture') {
-        const read = (name: string) => {
-          const attribute = attributes(node).find((a) => a.name === name);
-          const value = attribute?.value;
-          return {
-            attribute,
-            value:
-              value && typeof value === 'object' ? literal(value.value) : value,
-          };
-        };
-        const src = read('src');
-        const altText = read('alt');
-        url = src.value;
-        if (typeof altText.value === 'string') alt = altText.value;
-        if (src.attribute)
-          found = {
-            src: range(src.attribute),
-            alt: altText.attribute && range(altText.attribute),
-          };
+        const value = attributes(node).find((a) => a.name === 'src')?.value;
+        url =
+          typeof value === 'string'
+            ? value
+            : value && typeof value === 'object'
+              ? literal(value.value)
+              : undefined;
       }
       if (typeof url === 'string' && !persistentImage(url))
-        issues.push({ ...range(node), url, alt, attributes: found });
+        issues.push({ url, ...range(node) });
       node.children?.forEach(visit);
     }
     visit(tree);
@@ -141,41 +115,4 @@ export function findImageProblems(source: string): ImageProblem[] {
   } catch {
     return [];
   }
-}
-
-export function imageProblems(source: string): string[] {
-  return findImageProblems(source).map((problem) => problem.url);
-}
-
-export function markdownImage(url: string, alt: string): string {
-  return `![${escapeText(alt)}](<${url.replace(/[<>]/g, encodeURIComponent)}>)`;
-}
-
-export function replaceImage(
-  source: string,
-  problem: ImageProblem,
-  url: string,
-  alt: string,
-): string {
-  if (!problem.attributes)
-    return replaceRange(source, problem, markdownImage(url, alt));
-  const { src, alt: altRange } = problem.attributes;
-  const srcText = `src={${JSON.stringify(url)}}`;
-  const altText = `alt={${JSON.stringify(alt)}}`;
-  if (!altRange) return replaceRange(source, src, `${srcText} ${altText}`);
-  const [first, second] =
-    src.from < altRange.from
-      ? ([
-          [src, srcText],
-          [altRange, altText],
-        ] as const)
-      : ([
-          [altRange, altText],
-          [src, srcText],
-        ] as const);
-  return replaceRange(
-    replaceRange(source, second[0], second[1]),
-    first[0],
-    first[1],
-  );
 }

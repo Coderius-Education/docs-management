@@ -185,6 +185,12 @@ span.image-problem button {
 .editor-panel-head > :first-child {
   flex: 1;
 }
+.editor-panel-head [role='tablist'] {
+  flex-wrap: nowrap;
+}
+.editor-panel-head [role='tab'] {
+  padding-inline: 8px;
+}
 .editor-panel-body {
   flex: 1;
   min-height: 0;
@@ -238,6 +244,18 @@ span.image-problem button {
 .editor-toolbar-save {
   flex-shrink: 0;
 }
+.editor-suggestions-count {
+  display: none;
+}
+@container (min-width: 60.01rem) and (max-width: 75rem) {
+  .editor-toolbar-row:has(.editor-toolbar-obstacle) .block-menu-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 @container (max-width: 60rem) {
   .editor-toolbar-row {
     display: grid;
@@ -273,8 +291,27 @@ span.image-problem button {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .editor-toolbar-tools .mantine-Button-section[data-position='left'] {
-    margin-inline-end: 0;
+  .editor-toolbar-tools {
+    gap: 4px;
+  }
+  .editor-toolbar-tools .mantine-Button-root {
+    padding-inline: 8px;
+  }
+  .editor-toolbar-tools .mantine-Button-section {
+    margin-inline: 0 2px;
+  }
+}
+/* Beside the title on one row, and on a phone, only the number fits. */
+@container (max-width: 40rem) or ((min-width: 60.01rem) and (max-width: 70rem)) {
+  .editor-suggestions-button .mantine-Button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .editor-suggestions-count {
+    display: inline;
   }
 }
 @media (max-width: 36em) {

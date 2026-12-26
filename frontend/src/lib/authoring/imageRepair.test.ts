@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findImageProblems, replaceImage } from './assets';
+import { findImageProblems } from './assets';
+import { imageAlt, replaceImage } from './imageRepair';
 
 function fix(source: string) {
   const [problem] = findImageProblems(source);
@@ -11,7 +12,8 @@ describe('image problems', () => {
     const source = 'Tekst\n\n![Schema](blob:abc) erna';
     const [problem] = findImageProblems(source);
     expect(source.slice(problem.from, problem.to)).toBe('![Schema](blob:abc)');
-    expect(problem).toMatchObject({ url: 'blob:abc', alt: 'Schema' });
+    expect(problem.url).toBe('blob:abc');
+    expect(imageAlt(source, problem)).toBe('Schema');
   });
   it('replaces only the image', () => {
     expect(fix('Voor ![Schema](blob:abc) erna')).toBe(

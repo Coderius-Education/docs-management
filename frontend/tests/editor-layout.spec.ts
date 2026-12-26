@@ -105,6 +105,29 @@ test('text typed during a save survives, also when the server merged', async ({ 
   });
 });
 
+test('the editor stays open when reloading the page after a save fails', async ({ page }) => {
+  await mockLesson(page, 'Begin.');
+  await page.goto(LESSON);
+  const editor = page.locator('.milkdown .ProseMirror');
+  await editor.click();
+  await page.keyboard.type('Nieuw. ');
+  let failed = 0;
+  await page.route(
+    (url) => url.pathname.endsWith('/page'),
+    (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      failed++;
+      return route.fulfill({ status: 500, json: { detail: 'Storing' } });
+    },
+  );
+  await saveInConcept(page);
+  // The query is retried once before it counts as failed.
+  await expect.poll(() => failed).toBe(2);
+  await page.waitForTimeout(300);
+  await expect(editor).toContainText('Nieuw.');
+  await expect(page.getByText('Pagina niet geladen')).toHaveCount(0);
+});
+
 test('a failed save opens the dialog with the reason and keeps the text', async ({ page }) => {
   await mockLesson(page, 'Begin.', () =>
     Promise.resolve({ status: 502, json: { detail: 'GitHub is niet bereikbaar' } }),
@@ -126,7 +149,9 @@ test('the side panel is closed at first, remembers its state and is a drawer on 
   const panel = page.locator('#editor-zijpaneel');
   await expect(panel).toHaveCount(0);
   await openSettings(page);
-  await expect(page.getByRole('tab')).toHaveText(['Instellingen', 'Voorbeeld']);
+  await expect(page.getByRole('tab')).toHaveText(['Instellingen', 'Suggesties', 'Voorbeeld']);
+  await page.getByRole('button', { name: /suggesties$/i }).click();
+  await expect(page.getByRole('tab', { name: 'Suggesties' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Voorbeeld' }).click();
   await page.reload();
   await expect(page.getByRole('tab', { name: 'Voorbeeld' })).toHaveAttribute('aria-selected', 'true');
