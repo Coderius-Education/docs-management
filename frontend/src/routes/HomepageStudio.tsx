@@ -1,16 +1,17 @@
 import {
   Alert,
-  Badge,
   Button,
   Checkbox,
   Group,
   Loader,
+  Paper,
   Stack,
   Text,
   Title,
 } from '@mantine/core';
+import { IconAlertCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { uploadImage, useConceptTitle, useCreateConcept } from '../api/git';
@@ -34,8 +35,13 @@ import {
   StylePanel,
 } from '../components/editor/studio/panels';
 import { SitePanel } from '../components/editor/studio/SitePanel';
+import {
+  StudioToolbar,
+  focusField,
+} from '../components/editor/studio/StudioToolbar';
+import { RawEditor } from '../components/editor/RawEditor';
 import { previewSettings } from '../lib/authoring/appearance';
-import { imageProblems } from '../lib/authoring/assets';
+import { sectionBindings } from '../lib/authoring/homepage';
 import { displayLinks } from '../lib/authoring/navigation';
 import { validateProperties } from '../lib/authoring/properties';
 import {
@@ -45,6 +51,13 @@ import {
   type SiteSettings,
 } from '../lib/authoring/settings';
 import { settingsErrors } from '../lib/authoring/settingsValidation';
+import {
+  imageSectionProblems,
+  pageProblems,
+  settingProblems,
+  type StudioProblem,
+} from '../lib/authoring/studioProblems';
+import { parseTree } from '../lib/authoring/syntax';
 import { joinFrontmatter, splitFrontmatter } from '../lib/frontmatter';
 
 interface Effective {
@@ -67,6 +80,7 @@ export const homepageKey = (site: string, branch: string) => [
 ];
 const PAGE_PATH = 'src/content/homepage.mdx';
 const SETTINGS_PATH = 'site-settings.json';
+const PAGE_KEYS = ['title', 'description', 'keywords', 'image'];
 const PANELS: StudioPanel[] = [
   'navbar',
   'footer',
@@ -231,26 +245,46 @@ function StudioSession({
 
   const split = useMemo(() => splitFrontmatter(state.page), [state.page]);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const pageProblems = useMemo(() => {
-    const problems: string[] = [];
-    if (split.error) problems.push(split.error);
-    if (split.frontmatter.draft === true || split.frontmatter.unlisted === true)
-      problems.push(
-        'Concept en niet-vermelden worden alleen voor gewone pagina’s ondersteund.',
-      );
-    if (split.frontmatter.slug !== undefined && split.frontmatter.slug !== '/')
-      problems.push('De startpagina gebruikt altijd het adres /.');
-    if (
-      Object.keys(validateProperties(split.frontmatter, 'pages')).length ||
-      Object.keys(formErrors).length
-    )
-      problems.push('Controleer de instellingen onder Site → Deze pagina.');
-    if (imageProblems(split.body).length)
-      problems.push(
-        'Een afbeelding gebruikt een tijdelijke of ongeldige URL. Vervang deze door een cursusafbeelding of HTTPS-URL.',
-      );
-    return problems;
-  }, [split, formErrors]);
+  const pageIssues = useMemo(
+    () =>
+      split.error
+        ? [
+            {
+              id: 'bron',
+              message: split.error,
+              place: 'Broncode van de pagina',
+              field: 'bron',
+            },
+          ]
+        : pageProblems(split.frontmatter, {
+            ...validateProperties(split.frontmatter, 'pages'),
+            ...formErrors,
+          }),
+    [split, formErrors],
+  );
+  const problems = useMemo<StudioProblem[]>(
+    () => [
+      ...pageIssues,
+      ...(split.error ? [] : imageSectionProblems(split.body)),
+      ...settingProblems(errors),
+    ],
+    [pageIssues, split, errors],
+  );
+  const broken = useMemo(() => {
+    if (split.error) return split.error;
+    try {
+      parseTree(split.body);
+      sectionBindings(split.body);
+      return '';
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }, [split]);
+  // Stays on while typing: the canvas only comes back when the teacher asks for it.
+  const [repairing, setRepairing] = useState(false);
+  useEffect(() => {
+    if (broken) setRepairing(true);
+  }, [broken]);
 
   const setPage = (page: string) =>
     draft.setContent(serialize({ ...latest.current, page }));
@@ -318,40 +352,72 @@ function StudioSession({
     serialize({ page: '', settings: state.settings }) !==
     serialize({ page: '', settings: base.settings });
   const pageChanged = state.page !== base.page;
-  const blocked =
-    !draft.dirty ||
-    !!draft.recovery ||
-    uploading ||
-    pageProblems.length > 0 ||
-    Object.keys(errors).length > 0;
-  const status = effective ? (
-    <Badge
-      variant="light"
-      color={effective.stale ? 'orange' : 'green'}
-      title={
-        effective.stale
-          ? 'Overgenomen waarden komen uit een eerdere cursusbuild en kunnen verouderd zijn.'
-          : 'Overgenomen waarden komen uit de build van deze versie.'
-      }
-    >
-      {effective.stale
-        ? `Cursusbuild${effective.built_at ? ` van ${new Date(effective.built_at).toLocaleDateString('nl-NL')}` : ''} · mogelijk verouderd`
-        : 'Cursusbuild actueel'}
-    </Badge>
-  ) : (
-    <Badge
-      variant="light"
-      color="gray"
-      title="Er is nog geen cursusbuild. Overgenomen waarden zijn onbekend."
-    >
-      Geen cursusbuild
-    </Badge>
+  const waiting = draft.recovery
+    ? 'Kies eerst wat je met de herstelkopie doet'
+    : uploading
+      ? 'De afbeelding wordt geüpload…'
+      : undefined;
+  const blocked = !draft.dirty || !!waiting || problems.length > 0;
+  const note = effective
+    ? effective.stale
+      ? `Overgenomen waarden komen uit een cursusbuild${effective.built_at ? ` van ${new Date(effective.built_at).toLocaleDateString('nl-NL')}` : ''} en zijn mogelijk verouderd.`
+      : 'Overgenomen waarden komen uit de build van deze versie.'
+    : 'Er is nog geen cursusbuild. Overgenomen waarden zijn onbekend.';
+  const toolbar = (
+    tools: ReactNode,
+    goTo?: (problem: StudioProblem) => void,
+  ) => (
+    <StudioToolbar
+      title="Startpagina en vormgeving"
+      parent={{
+        label: siteInfo?.display_name ?? site,
+        to: `/sites/${site}?${new URLSearchParams({ ref: draft.base.branch })}`,
+      }}
+      conceptTitle={conceptTitle}
+      tools={tools}
+      problems={draft.recovery ? [] : problems}
+      onProblem={goTo}
+      waiting={waiting}
+      dirty={draft.dirty}
+      saveDisabled={blocked}
+      onSave={() => setSaveOpen(true)}
+      previewUrl={previewOrigin}
+      note={note}
+    />
   );
+  const removePageSetting = (key: string) => {
+    const { [key]: _removed, ...rest } = split.frontmatter;
+    setPage(joinFrontmatter(split, rest, split.body));
+  };
   const pageSettings = (
     <Stack gap="sm">
+      {pageIssues
+        .filter((problem) => !PAGE_KEYS.some((key) => problem.id === `pagina:${key}`))
+        .map((problem) => {
+          const key = problem.id.replace('pagina:', '');
+          return (
+            <div key={problem.id} className="studio-problem" data-field={problem.field}>
+              <IconAlertCircle size={16} aria-hidden="true" />
+              <div>
+                {problem.message}
+                {key in split.frontmatter && (
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    display="block"
+                    mt={6}
+                    onClick={() => removePageSetting(key)}
+                  >
+                    Instelling weghalen
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
       <FrontmatterForm
         kind="pages"
-        allowedKeys={['title', 'description', 'keywords', 'image']}
+        allowedKeys={PAGE_KEYS}
         onValidationChange={setFormErrors}
         rawFrontmatter={split.rawFrontmatter}
         value={split.frontmatter}
@@ -380,55 +446,9 @@ function StudioSession({
   );
 
   return (
-    <Stack gap="md" className="editor-page">
-      <Group justify="space-between" className="editor-toolbar">
-        <div>
-          <Title order={3}>Startpagina en vormgeving</Title>
-          <Text size="xs" c="dimmed" className="editor-path">
-            {siteInfo?.display_name ?? site}
-          </Text>
-        </div>
-        <Group gap="xs">
-          {previewOrigin && (
-            <Button
-              size="xs"
-              variant="subtle"
-              component="a"
-              href={previewOrigin}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Cursusvoorbeeld ↗
-            </Button>
-          )}
-          <Badge variant="light" maw={260} title={conceptTitle}>
-            {conceptTitle}
-          </Badge>
-          <Text size="sm" role="status">
-            {draft.dirty ? 'Niet opgeslagen' : 'Opgeslagen'}
-          </Text>
-          <Button disabled={blocked} onClick={() => setSaveOpen(true)}>
-            Opslaan…
-          </Button>
-        </Group>
-      </Group>
+    <Stack gap="sm" className="editor-page studio-page">
+      {draft.recovery && toolbar(null)}
       <ResourceRecovery draft={draft} />
-      {pageProblems.map((problem) => (
-        <Alert color="orange" key={problem}>
-          {problem}
-        </Alert>
-      ))}
-      {errors.settings && (
-        <Alert color="red" title="De vormgeving bevat een fout">
-          {errors.settings} Herstel dit onder Site → Broncode.
-        </Alert>
-      )}
-      {!initial.page && !pageChanged && (
-        <Alert>
-          Deze cursus heeft nog geen startpagina. Voeg een sectie toe om te
-          beginnen.
-        </Alert>
-      )}
       {!draft.recovery && (
         <SettingsProvider
           value={{
@@ -458,7 +478,42 @@ function StudioSession({
             title={String(readSetting(display, 'site.title') ?? site)}
             tagline={String(readSetting(display, 'site.tagline') ?? '')}
             initialPanel={errors.settings ? 'site' : initialPanel}
-            status={status}
+            problems={problems}
+            renderToolbar={toolbar}
+            onGoTo={(problem) => {
+              if (problem.part) setSiteSection(problem.part);
+              if (problem.id === 'bron') focusField('.studio-repair .cm-content');
+            }}
+            repair={
+              broken || repairing ? (
+                <Paper withBorder p="md" className="studio-repair">
+                  <Group justify="space-between" mb="sm">
+                    <div>
+                      <Title order={4}>Herstel de broncode van deze pagina</Title>
+                      <Text size="sm" c="dimmed" role="status">
+                        {broken
+                          ? `De pagina kan zo niet worden getoond. ${broken}`
+                          : 'De broncode klopt weer.'}
+                      </Text>
+                    </div>
+                    <Button
+                      variant="light"
+                      disabled={!!broken}
+                      onClick={() => setRepairing(false)}
+                    >
+                      Terug naar de pagina
+                    </Button>
+                  </Group>
+                  <div className="studio-source">
+                    <RawEditor
+                      height="60vh"
+                      value={state.page}
+                      onChange={setPage}
+                    />
+                  </div>
+                </Paper>
+              ) : undefined
+            }
             renderPanel={(panel, context) =>
               panel === 'navbar' ? (
                 <NavbarPanel

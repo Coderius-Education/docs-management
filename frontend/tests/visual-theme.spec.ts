@@ -50,7 +50,11 @@ test('style edits show live and an inherited colour can be restored', async ({
     canvas.getByText('Deze tekst komt van de cursusbranch.'),
   ).toBeVisible();
   await expect(canvas.getByText('Informatica', { exact: true })).toBeVisible();
-  await expect(page.getByText('Cursusbuild actueel')).toBeVisible();
+  await page.getByRole('button', { name: 'Meer', exact: true }).click();
+  await expect(
+    page.getByText('Overgenomen waarden komen uit de build van deze versie.'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Stijl', exact: true }).click();
   await page.getByText('Donkere weergave', { exact: true }).click();
   await expect(canvas).toHaveCSS('--ifm-color-primary', '#225588');
@@ -164,7 +168,9 @@ test('without a build the editor says so and mobile panels keep edits when close
   const canvas = canvasOf(page);
   await expect(canvas.getByText('Jouw eerste programma')).toBeVisible();
   await expect(canvas.getByText('Informatica', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Geen cursusbuild')).toBeVisible();
+  await page.getByRole('button', { name: 'Meer', exact: true }).click();
+  await expect(page.getByText('Er is nog geen cursusbuild.')).toBeVisible();
+  await page.keyboard.press('Escape');
   await canvas.getByRole('button', { name: 'Koptekst aanpassen' }).click();
   const drawer = page.getByRole('dialog', { name: 'Koptekst' });
   await expect(
@@ -196,6 +202,7 @@ test('an older build is used but marked as possibly outdated', async ({
   await expect(
     canvasOf(page).getByText('Informatica', { exact: true }),
   ).toBeVisible();
+  await page.getByRole('button', { name: 'Meer', exact: true }).click();
   await expect(page.getByText(/mogelijk verouderd/)).toBeVisible();
 });
 
@@ -246,10 +253,19 @@ test('invalid sizes are reported next to the field and block saving', async ({
   await expect(
     page.getByRole('button', { name: 'Opslaan…', exact: true }),
   ).toBeDisabled();
-  await page.getByRole('button', { name: 'Stijl', exact: true }).click();
+  await page.getByRole('button', { name: 'Eerst 1 punt oplossen' }).click();
+  await page.getByRole('menuitem', { name: /Gebruik een maat met eenheid/ }).click();
   await expect(
-    page.getByText('Gebruik een maat met eenheid, zoals 16px of 1rem.'),
+    page
+      .getByRole('complementary', { name: 'Stijl' })
+      .getByText('Gebruik een maat met eenheid, zoals 16px of 1rem.'),
   ).toBeVisible();
+  const size = page.getByRole('slider', { name: 'Tekstgrootte', exact: true });
+  await expect(size).toBeFocused();
+  await size.press('End');
+  await expect(
+    page.getByRole('button', { name: 'Opslaan…', exact: true }),
+  ).toBeEnabled();
 });
 
 test('content width changes the homepage layout', async ({ page }) => {

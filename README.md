@@ -160,10 +160,18 @@ blijven geblokkeerd bij opslaan.
 op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Een concept
 is achter de schermen altijd een branch plus een pull request
 (`concept/<site>-<base36>`, door de server gemaakt), maar die woorden zie je in de
-UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je de
-**Controle** en de voorbeelden, en **Publiceren** kan pas als de controle (`build`)
-op de nieuwste versie geslaagd is en er geen conflict is. De server controleert dat
-zelf nog eens vlak voor het publiceren.
+UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je
+bovenaan of je kunt publiceren en waarom niet, met daaronder **Nog te doen** en de
+voorbeelden. **Publiceren** kan pas als de controle (`build`) op de nieuwste versie
+geslaagd is en er geen conflict is. De server controleert dat zelf nog eens vlak
+voor het publiceren.
+
+**Nog te doen** groepeert wat de controle vond per pagina. Elk punt met een bestand
+linkt naar de regel in de editor (`&regel=<nummer>`). Alleen een fout uit een
+onderdeel dat de server noemt als reden om niet te publiceren (`publish_blocked`)
+krijgt het label **Eerst oplossen**; de rest is een suggestie. De losse onderdelen
+van de controle staan onder **Details van de controle**. De namen van de
+schrijfregels staan in `frontend/src/lib/meldingen.ts`.
 
 Is de gepubliceerde versie intussen veranderd, dan werkt de conceptpagina het
 concept automatisch bij. Wat niet overlapt wordt samengevoegd; blokken die aan
@@ -197,9 +205,15 @@ lesmateriaal.
 
 ## Cursus-homepages, pagina-eigenschappen en vormgeving
 
-Docusaurus-cursussen hebben naast **Lessen** ook **Pagina's**, **Homepage**,
-**Geavanceerd** (categorie-instellingen en tags), en **Vormgeving**. De Svelte-hoofdsite `coderius.nl`
-valt buiten deze editor.
+Een cursus heeft één rij met onderdelen: **Lessen**, **Pagina's**, **Startpagina en
+vormgeving** en **Geavanceerd** (categorie-instellingen en tags). De Svelte-hoofdsite
+`coderius.nl` heeft geen startpagina in deze editor. Boven de lijst met pagina's staat
+een zoekveld. Klik op een pagina om hem te bekijken; dubbelklik, of druk op Enter op
+de gekozen pagina, om hem te bewerken.
+
+In het menu links staat alleen het vak van de huidige cursus open. Vakken die je zelf
+opent of sluit, blijven zo. Tijdens het bewerken kun je het hele menu sluiten; ook die
+keuze wordt in deze browser onthouden.
 
 De homepage bewaart bewerkbare MDX in `src/content/homepage.mdx`. Voeg intro's,
 tekstsecties, kolommen, kaarten, knoppen, afbeeldingen en scheidingslijnen toe.
@@ -207,6 +221,10 @@ Klik rechtstreeks op titels, knopteksten en inhoud om ze te bewerken. Kies nieuw
 secties uit de visuele galerij en verplaats ze met slepen of de pijltjes.
 Dupliceren, verwijderen, ongedaan maken en opnieuw uitvoeren werken op de pagina.
 Controleer de indeling met het mobiele voorbeeld en de licht/donker-weergave.
+Alles staat in één balk boven de pagina. Houdt iets het opslaan tegen, dan staat dat
+bij de sectie of het veld zelf en telt de balk de punten (**Eerst 2 punten
+oplossen**); een klik brengt je erheen. Een pagina die niet getoond kan worden,
+herstel je ter plekke als broncode. De vakpagina-editor werkt met dezelfde balk.
 Bestaande interactieve onderdelen blijven als bronblokken behouden en werken in de echte cursusbuild. De IDE behoudt zijn
 schermvullende indeling. Onbekende MDX en dynamische eigenschappen blijven intact.
 
@@ -214,7 +232,8 @@ Bij **Lessen** maak je met **Nieuwe map** een hoofdstuk aan. Kies de naam en
 bovenliggende map; de categorie-instellingen en overzichtspagina worden automatisch
 aangemaakt. Na opslaan blijft de nieuwe map geselecteerd voor **Nieuwe les**.
 Les- en paginatemplates zijn visuele keuzes; de bestandsnaam wordt uit de titel
-afgeleid. Via het tandwiel bij een map wijzig je bestaande categorie-instellingen.
+afgeleid. Het menu bij een map heeft **Mapinstellingen**, hernoemen of verplaatsen, en
+verwijderen.
 
 Pagina-instellingen bevatten de Docusaurus 3.10.1-eigenschappen voor het gekozen
 paginatype, inclusief tags, SEO, menu, navigatie, inhoudsopgave en publicatie.

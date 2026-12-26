@@ -1,4 +1,4 @@
-import { parseTree, type LessonNode } from './syntax';
+import { parseTree, range, type LessonNode } from './syntax';
 import { sectionBindings } from './homepage';
 import { attributes, literal } from './components';
 export interface AssetContext {
@@ -71,11 +71,15 @@ export function resolveAsset(
   return undefined;
 }
 
-export function imageProblems(source: string): string[] {
+export const imageProblems = (source: string): string[] =>
+  invalidImages(source).map((image) => image.url);
+
+/** Images with a temporary or unusable address, with their place in the source. */
+export function invalidImages(source: string): { url: string; offset: number }[] {
   try {
     const tree = parseTree(source);
     const bindings = sectionBindings(source);
-    const issues: string[] = [];
+    const issues: { url: string; offset: number }[] = [];
     const definitions = new Map(
       (tree.children ?? [])
         .filter((n) => n.type === 'definition')
@@ -97,7 +101,8 @@ export function imageProblems(source: string): string[] {
               ? literal(value.value)
               : undefined;
       }
-      if (typeof url === 'string' && !persistentImage(url)) issues.push(url);
+      if (typeof url === 'string' && !persistentImage(url)) 
+        issues.push({ url, offset: range(node).from });
       node.children?.forEach(visit);
     }
     visit(tree);

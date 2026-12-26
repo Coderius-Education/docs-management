@@ -237,3 +237,22 @@ export function homepageChildren(node: LessonNode): LessonNode[] {
         : [n],
     );
 }
+
+/** Address of the innermost section at an offset, as the homepage editor numbers them ("1.0.2"). */
+export function sectionPathAt(source: string, offset: number): string | undefined {
+  const bindings = sectionBindings(source);
+  const path: number[] = [];
+  let nodes = homepageChildren(parseTree(source));
+  while (true) {
+    const index = nodes.findIndex((node) => {
+      const r = range(node);
+      return r.from <= offset && offset < r.to;
+    });
+    if (index < 0) break;
+    path.push(index);
+    // Text and unknown components are edited as a whole.
+    if (!modelForNode(nodes[index], bindings, source)) break;
+    nodes = homepageChildren(nodes[index]);
+  }
+  return path.length ? path.join('.') : undefined;
+}

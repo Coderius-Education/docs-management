@@ -14,18 +14,16 @@ import {
   Tooltip,
 } from '@mantine/core';
 import {
+  IconAlertCircle,
   IconArrowDown,
   IconArrowUp,
-  IconCheck,
   IconCopy,
-  IconDeviceDesktop,
-  IconDeviceMobile,
+  IconEye,
   IconGripVertical,
-  IconMoon,
+  IconPencil,
   IconPhoto,
   IconPlus,
   IconSettings,
-  IconSun,
   IconTrash,
   IconArrowBackUp,
   IconArrowForwardUp,
@@ -63,6 +61,7 @@ import { attributes, insertComponent } from '../../lib/authoring/components';
 import { insertTabs } from '../../lib/authoring/content';
 import { resolveAsset } from '../../lib/authoring/assets';
 import { applySplice, shiftPoint } from '../../lib/authoring/insertion';
+import type { StudioProblem } from '../../lib/authoring/studioProblems';
 import { type SiteSettings } from '../../lib/authoring/settings';
 import { MdxPreview } from '../../lib/mdx-preview/MdxPreview';
 import {
@@ -73,6 +72,7 @@ import {
 } from './CourseCanvas';
 import { LessonEditor } from './LessonEditor';
 import { RawEditor } from './RawEditor';
+import { CanvasView, ToolButton, focusField } from './studio/StudioToolbar';
 import './HomepageEditor.css';
 
 export type StudioPanel =
@@ -95,8 +95,16 @@ type Props = React.ComponentProps<typeof LessonEditor> & {
     context: PanelContext,
   ) => ReactNode;
   initialPanel?: StudioPanel | null;
-  /** Extra status next to the canvas toolbar, e.g. where inherited values come from. */
-  status?: ReactNode;
+  /** Problems that stop saving; each is shown at its section or field. */
+  problems?: StudioProblem[];
+  /** Places the tools of the canvas in the bar of the page. */
+  renderToolbar: (
+    tools: ReactNode,
+    goTo: (problem: StudioProblem) => void,
+  ) => ReactNode;
+  onGoTo?: (problem: StudioProblem) => void;
+  /** Replaces the canvas while the page can only be repaired as source. */
+  repair?: ReactNode;
 };
 const panelTitles: Record<Exclude<StudioPanel, 'section'>, string> = {
   navbar: 'Koptekst',
@@ -159,6 +167,7 @@ export function HomepageEditor(props: Props) {
     site,
     settings,
     renderPanel,
+    problems = [],
   } = props;
   const latest = useRef(value);
   latest.current = value;
@@ -172,6 +181,7 @@ export function HomepageEditor(props: Props) {
   const setInspector = (open: boolean) => setPanel(open ? 'section' : null);
   const [gallery, setGallery] = useState<{ parent?: string } | null>(null);
   const [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
     [uploading, setUploading] = useState(false);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop'),
     [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
@@ -320,11 +330,12 @@ export function HomepageEditor(props: Props) {
     const snapshot = value;
     setUploading(true);
     setError('');
+    setNotice('');
     try {
       const url = await props.onUploadImage(file);
       if (latest.current === snapshot) updateProp(current, 'src', url);
       else
-        setError(
+        setNotice(
           `Afbeelding geüpload. De pagina is gewijzigd; gebruik deze link: ${url}`,
         );
     } catch (e) {
@@ -552,6 +563,14 @@ export function HomepageEditor(props: Props) {
         }}
       >
         {content}
+        {problems
+          .filter((problem) => problem.section === path)
+          .map((problem) => (
+            <div key={problem.id} className="studio-problem">
+              <IconAlertCircle size={16} aria-hidden="true" />
+              {problem.message}
+            </div>
+          ))}
         <span className="homepage-section-hint" aria-hidden="true">
           {m ? sectionLabels[m.name] : 'Klik om te bewerken'}
         </span>
@@ -566,6 +585,27 @@ export function HomepageEditor(props: Props) {
     ) {
       setNavItem(undefined);
       setPanel(region);
+    }
+  }
+  function goTo(problem: StudioProblem) {
+    setPreview(false);
+    if (problem.colorMode) setColorMode(problem.colorMode);
+    props.onGoTo?.(problem);
+    if (problem.section) {
+      setSelected(problem.section);
+      const node = parsed.tree && nodeAt(parsed.tree, problem.section);
+      const picture =
+        node && parsed.bindings?.[node.name ?? ''] === 'Picture';
+      setPanel(picture ? 'section' : null);
+      focusField(
+        picture
+          ? `[data-field="${problem.field}"]`
+          : `[data-section-path="${problem.section}"]`,
+      );
+    } else if (problem.panel) {
+      setPanel(problem.panel);
+      if (problem.field)
+        focusField(`[data-field="${CSS.escape(problem.field)}"]`);
     }
   }
   const panelContext: PanelContext = {
@@ -621,6 +661,13 @@ export function HomepageEditor(props: Props) {
                 {['src', 'alt', 'caption'].map((key) => (
                   <TextInput
                     key={key}
+                    data-field={key}
+                    error={
+                      problems.find(
+                        (problem) =>
+                          problem.section === selected && problem.field === key,
+                      )?.message
+                    }
                     label={
                       {
                         src: 'Afbeeldingslink',
@@ -828,122 +875,94 @@ export function HomepageEditor(props: Props) {
       </>
     );
   }
-  if (!parsed.tree || !parsed.bindings)
-    return <Alert color="orange">{parsed.error}</Alert>;
+  const tools = (
+    <>
+      <Group gap={2} wrap="nowrap">
+        <Tooltip label="Ongedaan maken">
+          <ActionIcon
+            variant="subtle"
+            size="lg"
+            aria-label="Ongedaan maken"
+            disabled={!undo.current.length || uploading}
+            onClick={() => timeTravel('undo')}
+          >
+            <IconArrowBackUp size={18} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Opnieuw uitvoeren">
+          <ActionIcon
+            variant="subtle"
+            size="lg"
+            aria-label="Opnieuw uitvoeren"
+            disabled={!redo.current.length || uploading}
+            onClick={() => timeTravel('redo')}
+          >
+            <IconArrowForwardUp size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
+      <CanvasView
+        device={device}
+        onDevice={setDevice}
+        mode={colorMode}
+        onMode={setColorMode}
+      />
+      <ToolButton
+        label={preview ? 'Verder bewerken' : 'Bekijken'}
+        icon={preview ? <IconPencil size={16} /> : <IconEye size={16} />}
+        active={preview}
+        onClick={() => setPreview((v) => !v)}
+      />
+      {renderPanel && (
+        <>
+          <ToolButton
+            label="Stijl"
+            icon={<IconPalette size={16} />}
+            active={panel === 'style'}
+            onClick={() => setPanel(panel === 'style' ? null : 'style')}
+          />
+          <ToolButton
+            label="Site"
+            icon={<IconAdjustments size={16} />}
+            active={panel === 'site'}
+            onClick={() => setPanel(panel === 'site' ? null : 'site')}
+          />
+        </>
+      )}
+      <ToolButton
+        label="Sectie toevoegen"
+        text="Sectie"
+        icon={<IconPlus size={16} />}
+        onClick={() => setGallery({})}
+      />
+    </>
+  );
+  if (props.repair || !parsed.tree || !parsed.bindings)
+    return (
+      <Stack gap="sm" className="homepage-studio">
+        {props.renderToolbar(null, goTo)}
+        {props.repair ?? <Text size="sm">{parsed.error}</Text>}
+      </Stack>
+    );
+  const sections = childrenOf(parsed.tree);
   return (
     <Stack gap="sm" className="homepage-studio">
-      <div className="homepage-studio-topbar">
-        <div>
-          <Text fw={600}>Maak de pagina van je cursus</Text>
-          <Text size="sm" c="dimmed">
-            Klik op tekst om te schrijven. Klik op een onderdeel, de koptekst of
-            de voettekst om het aan te passen.
-          </Text>
-        </div>
-        <Group gap="xs">
-          <Tooltip label="Ongedaan maken">
-            <ActionIcon
-              variant="default"
-              size="lg"
-              aria-label="Ongedaan maken"
-              disabled={!undo.current.length || uploading}
-              onClick={() => timeTravel('undo')}
-            >
-              <IconArrowBackUp size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Opnieuw uitvoeren">
-            <ActionIcon
-              variant="default"
-              size="lg"
-              aria-label="Opnieuw uitvoeren"
-              disabled={!redo.current.length || uploading}
-              onClick={() => timeTravel('redo')}
-            >
-              <IconArrowForwardUp size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Button
-            variant={preview ? 'filled' : 'default'}
-            onClick={() => setPreview((v) => !v)}
-            leftSection={<IconCheck size={16} />}
-          >
-            {preview ? 'Verder bewerken' : 'Bekijken'}
-          </Button>
-          {renderPanel && (
-            <>
-              <Button
-                variant={panel === 'style' ? 'light' : 'default'}
-                leftSection={<IconPalette size={16} />}
-                onClick={() => setPanel(panel === 'style' ? null : 'style')}
-              >
-                Stijl
-              </Button>
-              <Button
-                variant={panel === 'site' ? 'light' : 'default'}
-                leftSection={<IconAdjustments size={16} />}
-                onClick={() => setPanel(panel === 'site' ? null : 'site')}
-              >
-                Site
-              </Button>
-            </>
-          )}
-          <Button
-            leftSection={<IconPlus size={16} />}
-            onClick={() => setGallery({})}
-          >
-            Sectie toevoegen
-          </Button>
-        </Group>
-      </div>
+      {props.renderToolbar(tools, goTo)}
       {error && (
         <Alert color="red" withCloseButton onClose={() => setError('')}>
           {error}
         </Alert>
       )}
-      <div className="homepage-canvas-toolbar">
-        <Group gap={4}>
-          <ActionIcon
-            variant={device === 'desktop' ? 'light' : 'subtle'}
-            aria-label="Desktopvoorbeeld"
-            onClick={() => setDevice('desktop')}
-          >
-            <IconDeviceDesktop size={19} />
-          </ActionIcon>
-          <ActionIcon
-            variant={device === 'mobile' ? 'light' : 'subtle'}
-            aria-label="Mobielvoorbeeld"
-            onClick={() => setDevice('mobile')}
-          >
-            <IconDeviceMobile size={19} />
-          </ActionIcon>
-          <ActionIcon
-            variant="subtle"
-            aria-label={
-              colorMode === 'light' ? 'Donker voorbeeld' : 'Licht voorbeeld'
-            }
-            onClick={() =>
-              setColorMode((v) => (v === 'light' ? 'dark' : 'light'))
-            }
-          >
-            {colorMode === 'light' ? (
-              <IconMoon size={18} />
-            ) : (
-              <IconSun size={18} />
-            )}
-          </ActionIcon>
-        </Group>
-        <Group gap="xs" className="homepage-canvas-status">
-          {props.status}
-          <Text size="xs" c="dimmed">
-            {preview
-              ? 'Voorbeeld van je wijzigingen'
-              : renderPanel
-                ? 'Klik op de koptekst of voettekst om die aan te passen'
-                : 'Bewerken op de pagina'}
-          </Text>
-        </Group>
-      </div>
+      {notice && (
+        <Alert withCloseButton onClose={() => setNotice('')}>
+          {notice}
+        </Alert>
+      )}
+      <Text size="sm" c="dimmed">
+        {preview
+          ? 'Zo ziet je pagina eruit met je wijzigingen.'
+          : `Klik op tekst om te schrijven. Klik op een onderdeel${renderPanel ? ', de koptekst of de voettekst' : ''} om het aan te passen.`}
+      </Text>
       {!preview && current && (
         <div
           className="homepage-selection-toolbar"
@@ -1060,11 +1079,21 @@ export function HomepageEditor(props: Props) {
                   }
             }
           >
-            {preview
-              ? undefined
-              : childrenOf(parsed.tree).map((node, index) =>
-                  render(node, String(index)),
-                )}
+            {preview ? undefined : sections.length ? (
+              sections.map((node, index) => render(node, String(index)))
+            ) : (
+              <button
+                className="homepage-empty-content"
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setGallery({});
+                }}
+              >
+                <IconPlus size={16} /> Deze pagina is nog leeg. Kies een eerste
+                sectie.
+              </button>
+            )}
           </CourseCanvas>
         </div>
         {panel && !narrow && (

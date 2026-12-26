@@ -1,8 +1,9 @@
+import { IconAlertCircle } from '@tabler/icons-react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 
 import type { SiteInfo } from '../../../api/types';
 import { markdownNaarHtml } from '../../../lib/authoring/vakMarkdown';
-import { BLOK_NAMEN, type Blok, type Vakpagina } from '../../../lib/authoring/vakpagina';
+import { BLOK_NAMEN, type Blok, type Vakpagina, type VakProbleem } from '../../../lib/authoring/vakpagina';
 import './VakCanvas.css';
 
 const KOPLETTER = {
@@ -22,6 +23,8 @@ export interface CanvasContext {
   sites: SiteInfo[];
   gekozen: string | null;
   kies: (id: string) => void;
+  /** What still has to be fixed before saving, shown on the block itself. */
+  problemen: VakProbleem[];
   /** Maps an image path from the document to a URL the studio can load. */
   afbeelding: (src: string) => string;
 }
@@ -63,6 +66,14 @@ function Omhulsel({
     >
       <span className="vak-blok-label">{BLOK_NAMEN[blok.type]}</span>
       {children}
+      {ctx.problemen
+        .filter((probleem) => probleem.blok === blok.id)
+        .map((probleem) => (
+          <div key={probleem.veld} className="studio-problem">
+            <IconAlertCircle size={16} aria-hidden="true" />
+            {probleem.tekst}
+          </div>
+        ))}
     </div>
   );
 }

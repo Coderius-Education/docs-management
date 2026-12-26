@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Group,
   SegmentedControl,
@@ -63,13 +62,11 @@ function LinksSetting({
           {label}
         </Text>
         {!inherited && !overridden(path) && (
-          <Alert color="orange" p="xs">
-            <Text size="xs">
-              Er is nog geen cursusvoorbeeld, dus de huidige links zijn hier
-              niet zichtbaar. Links die je hier toevoegt vervangen alle
-              bestaande links van de cursus.
-            </Text>
-          </Alert>
+          <Text size="xs" c="dimmed">
+            Er is nog geen cursusvoorbeeld, dus de huidige links zijn hier niet
+            zichtbaar. Links die je hier toevoegt vervangen alle bestaande links
+            van de cursus.
+          </Text>
         )}
         {current !== undefined && !isLinkList(current) ? (
           <NavigationLinks value={current} onChange={change} />

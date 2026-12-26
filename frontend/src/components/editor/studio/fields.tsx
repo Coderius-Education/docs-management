@@ -69,7 +69,7 @@ export function Origin({
   const { overridden, set } = useSettings();
   const own = overridden(path);
   return (
-    <div className="studio-field">
+    <div className="studio-field" data-field={path}>
       {children}
       <div className="studio-field-origin">
         <span data-own={own}>{own ? 'Aangepast' : 'Overgenomen'}</span>
