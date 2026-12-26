@@ -311,17 +311,27 @@ span.image-problem button {
     clip-path: inset(50%);
   }
   .editor-toolbar-tools {
+    flex-wrap: wrap;
     gap: 4px;
+  }
+  .editor-toolbar-tools .mantine-SegmentedControl-root {
+    flex: none;
+  }
+  .editor-toolbar-tools .mantine-SegmentedControl-label {
+    padding-inline: 4px;
   }
   .editor-toolbar-tools .mantine-Button-root {
     padding-inline: 8px;
+  }
+  .editor-toolbar-tools .editor-suggestions-button {
+    padding-inline: 4px;
   }
   .editor-toolbar-tools .mantine-Button-section {
     margin-inline: 0 2px;
   }
 }
-/* Beside the title on one row, and on a phone, only the number fits. */
-@container (max-width: 40rem) or ((min-width: 60.01rem) and (max-width: 70rem)) {
+/* Beside the title on one row, and on a phone, only the numbers fit. */
+@container (max-width: 52rem) or ((min-width: 60.01rem) and (max-width: 70rem)) {
   .editor-suggestions-button .mantine-Button-label {
     position: absolute;
     width: 1px;
@@ -339,7 +349,7 @@ span.image-problem button {
     gap: 3px;
   }
   .editor-suggestions-count {
-    gap: 8px;
+    gap: 6px;
   }
 }
 @media (max-width: 36em) {

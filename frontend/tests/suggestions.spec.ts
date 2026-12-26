@@ -188,7 +188,7 @@ test('the counter tells problems and suggestions apart, on one line at every wid
   for (const width of [320, 360, 390, 768, 1024, 1280, 1366, 1440, 1600, 1920]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(counter).toBeVisible();
-    const { height, text, title, overflow } = await counter.evaluate((button) => {
+    const { height, text, title, overflow, cut } = await counter.evaluate((button) => {
       const visible = [...button.querySelectorAll('.mantine-Button-label, .editor-suggestions-count')]
         .filter((part) => part.getBoundingClientRect().width > 1)
         .map((part) => part.textContent);
@@ -197,9 +197,15 @@ test('the counter tells problems and suggestions apart, on one line at every wid
         text: visible.join('|'),
         title: document.querySelector('.editor-toolbar-title')!.getBoundingClientRect().width,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        // A longer count must not push the last view out of its frame.
+        cut: Math.max(
+          0,
+          document.querySelector('.editor-toolbar-tools [role="radiogroup"]')!.scrollWidth -
+            document.querySelector('.editor-toolbar-tools [role="radiogroup"]')!.clientWidth,
+        ),
       };
     });
-    expect({ width, height, overflow }).toEqual({ width, height: 30, overflow: 0 });
+    expect({ width, height, overflow, cut }).toEqual({ width, height: 30, overflow: 0, cut: 0 });
     expect(['22', '2 problemen · 2 suggesties']).toContain(text);
     expect(title).toBeGreaterThan(120);
   }
