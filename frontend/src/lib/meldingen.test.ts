@@ -56,6 +56,17 @@ describe('todoGroups', () => {
     expect(todoGroups(list, 'b', null).flatMap((g) => g.items).some((i) => i.blocking)).toBe(false);
   });
 
+  it('follows the server on whether text findings block', () => {
+    const blocking = (reason: string | null) =>
+      todoGroups([melding()], 'b', reason).flatMap((g) => g.items.map((i) => i.blocking));
+    expect(blocking(null)).toEqual([false]);
+    expect(blocking('Controle mislukt: tekst.')).toEqual([true]);
+    expect(blocking('Controle mislukt: test.').filter(Boolean)).toHaveLength(1);
+    expect(todoGroups([melding()], 'b', 'Controle mislukt: test.')[0].items[0].title).toBe(
+      'Niet gelukt: Automatische tests',
+    );
+  });
+
   it('groups by page and keeps findings without a file', () => {
     const groups = todoGroups(
       [

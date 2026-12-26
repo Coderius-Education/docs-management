@@ -369,6 +369,27 @@ test('errors that do not block publishing are suggestions, in readable words', a
   await expect(todo(page).getByText('Melding 7')).toBeVisible();
 });
 
+test('text findings are shown as blocking when the server names their check', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  api.state.detail = detail({
+    status: 'aandacht',
+    publish_blocked: 'Controle mislukt: tekst.',
+    checks: [
+      { id: 1, name: 'build', status: 'completed', conclusion: 'success' },
+      { id: 2, name: 'tekst', status: 'completed', conclusion: 'failure' },
+    ],
+  });
+  api.state.meldingen = {
+    head_sha: 'head',
+    meldingen: [{ ...MELDINGEN.meldingen[0], level: 'error' }],
+  };
+  await page.goto('/concepten/9');
+  await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeDisabled();
+  await expect(todo(page)).toContainText('Los eerst 1 punt op om te kunnen publiceren.');
+  await expect(todo(page)).toContainText('Eerst oplossen');
+  await expect(todo(page)).not.toContainText('suggestie');
+});
+
 test('without completed checks no messages are fetched', async ({ page }) => {
   const api = await mockConceptApi(page);
   api.state.detail = detail({

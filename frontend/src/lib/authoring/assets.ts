@@ -101,7 +101,7 @@ export function invalidImages(source: string): { url: string; offset: number }[]
               ? literal(value.value)
               : undefined;
       }
-      if (typeof url === 'string' && !persistentImage(url)) 
+      if (typeof url === 'string' && !persistentImage(url))
         issues.push({ url, offset: range(node).from });
       node.children?.forEach(visit);
     }
