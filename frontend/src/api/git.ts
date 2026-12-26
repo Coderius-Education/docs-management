@@ -237,6 +237,8 @@ export interface CiMelding {
   message: string;
   file: { site: string; scope: ContentScope; path: string } | null;
   line: number | null;
+  /** 1-based; only for findings about one word. */
+  column?: number | null;
   /** Route van de gebouwde pagina, als de melding uit het build-log komt. */
   page: string | null;
 }

@@ -67,8 +67,8 @@ export interface SuggestionsState {
   ignoredCount: number;
   /** The suggestion whose card is open. */
   activeId: string | null;
-  /** How the card was opened: from the keyboard or the list it takes the focus. */
-  activeFocus: boolean;
+  /** A new object for every request to open, so the same one can be shown again. */
+  active: { id: string; focus: boolean } | null;
   /** Goes up when the ranges come from a new check, so editors redraw. */
   version: number;
   /** Line to scroll to without a card, from `&regel=<n>`. */

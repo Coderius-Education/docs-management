@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Drawer,
   Group,
   Loader,
   Modal,
@@ -37,7 +38,10 @@ import { useFocusMode } from '../lib/focusMode';
 import { SiteLinkProvider } from '../components/editor/SiteLinkPicker';
 import { RawEditor } from '../components/editor/RawEditor';
 import { SaveModal, type SavedPage } from '../components/SaveModal';
-import { FileMeldingen } from '../components/CiMeldingen';
+import { SuggestionsCounter } from '../components/suggestions/SuggestionsCounter';
+import { SuggestionsPanel } from '../components/suggestions/SuggestionsPanel';
+import { SuggestionsProvider } from '../components/suggestions/SuggestionsContext';
+import { useSuggestions } from '../lib/suggestions/useSuggestions';
 import { joinFrontmatter, splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
 import {
@@ -376,6 +380,18 @@ function EditorSession({
       { replace: true, state: { editorSession: identity } },
     );
   }
+  const [params] = useSearchParams();
+  const suggestions = useSuggestions({
+    content,
+    onChange: setContent,
+    site,
+    scope,
+    path,
+    branch: baseline.branch,
+    line: Number(params.get('regel')) || undefined,
+    enabled: !recovery,
+  });
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const siteInfo = sites?.find((s) => s.slug === site);
   const previewOrigin = previews?.find(
     (p) => p.site === site && p.branch === baseline.branch,
@@ -440,7 +456,37 @@ function EditorSession({
           focus={focus}
           onToggleFocus={toggleFocus}
         />
-        <FileMeldingen site={site} scope={scope} path={path} branch={baseline.branch} />
+        <SuggestionsCounter
+          state={suggestions}
+          opened={suggestionsOpen}
+          onClick={() => setSuggestionsOpen((open) => !open)}
+          style={{ alignSelf: 'flex-end' }}
+        />
+        <Drawer
+          opened={suggestionsOpen}
+          onClose={() => setSuggestionsOpen(false)}
+          position="right"
+          size="sm"
+          title="Suggesties"
+          withOverlay={false}
+          lockScroll={false}
+          trapFocus={false}
+          closeOnClickOutside={false}
+        >
+          <SuggestionsPanel
+            state={suggestions}
+            onOpen={(suggestion) => {
+              if (window.matchMedia('(max-width: 62em)').matches) setSuggestionsOpen(false);
+              if (suggestion.field) {
+                document
+                  .getElementById('pagina-instellingen')
+                  ?.scrollIntoView({ behavior: 'smooth' });
+                return false;
+              }
+              if (mode === 'preview') setMode(parseError ? 'raw' : 'visual');
+            }}
+          />
+        </Drawer>
         {invalid && (
           <Alert color="orange">
             <Group justify="space-between" gap="xs">
@@ -505,12 +551,13 @@ function EditorSession({
           </Alert>
         )}
         {!recovery && (
+          <SuggestionsProvider state={suggestions}>
           <div className={mode === 'preview' ? '' : 'editor-workspace'}>
             <Paper withBorder className="editor-pane">
               {mode === 'preview' ? (
                 preview
               ) : mode === 'raw' ? (
-                <RawEditor value={content} onChange={setContent} />
+                <RawEditor withSuggestions value={content} onChange={setContent} />
               ) : scope === 'metadata' ? (
                 <MetadataEditor
                   value={content}
@@ -542,6 +589,7 @@ function EditorSession({
                     }}
                     site={site}
                     value={split.body}
+                    offset={content.length - split.body.length}
                     onChange={(body) =>
                       setContent(joinFrontmatter(split, split.frontmatter, body))
                     }
@@ -555,6 +603,7 @@ function EditorSession({
               </Paper>
             )}
           </div>
+          </SuggestionsProvider>
         )}
         {!split.error && scope !== 'metadata' && (
           <Paper withBorder p="sm" id="pagina-instellingen">

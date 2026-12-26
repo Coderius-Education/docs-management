@@ -3,8 +3,8 @@ import { IconAlertTriangle, IconCircleX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { type CiMelding, useConceptMeldingen, useConcepts } from '../api/git';
-import { checkLabel, meldingenVoor, sortMeldingen } from '../lib/concepts';
+import { type CiMelding, useConceptMeldingen } from '../api/git';
+import { checkLabel, sortMeldingen } from '../lib/concepts';
 
 const MAX_WARNINGS = 5;
 
@@ -103,43 +103,5 @@ export function CiMeldingen({
         </Alert>
       )}
     </Stack>
-  );
-}
-
-/** In the editor: what the check of this concept found in the open file. */
-export function FileMeldingen({
-  site,
-  scope,
-  path,
-  branch,
-}: {
-  site: string;
-  scope: string;
-  path: string;
-  branch: string;
-}) {
-  const { data: concepts } = useConcepts('open', false);
-  const concept = branch === 'main' ? undefined : concepts?.find((c) => c.branch === branch);
-  const { data } = useConceptMeldingen(concept?.number, concept?.head_sha);
-  const meldingen = meldingenVoor(data?.meldingen ?? [], site, scope, path);
-  if (!concept || meldingen.length === 0) return null;
-  const errors = meldingen.some((m) => m.level === 'error');
-  return (
-    <Alert
-      color={errors ? 'red' : 'yellow'}
-      title={`De controle van het concept meldt ${meldingen.length} ${meldingen.length === 1 ? 'punt' : 'punten'} in dit bestand`}
-    >
-      <Stack gap="xs">
-        {meldingen.map((m, i) => (
-          <MeldingRegel key={i} melding={m} />
-        ))}
-        <Text size="xs" c="dimmed">
-          Na opslaan controleert het concept opnieuw.{' '}
-          <Anchor component={Link} to={`/concepten/${concept.number}`} size="xs">
-            Naar het concept
-          </Anchor>
-        </Text>
-      </Stack>
-    </Alert>
   );
 }

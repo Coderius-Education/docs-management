@@ -1,5 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { SuggestionsState } from '../../lib/suggestions/types';
+import { SuggestionCard } from './SuggestionCard';
+import './suggestions.css';
 
 const Context = createContext<SuggestionsState | null>(null);
 
@@ -14,5 +16,10 @@ export function SuggestionsProvider({
   state: SuggestionsState;
   children: ReactNode;
 }) {
-  return <Context.Provider value={state}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={state}>
+      {children}
+      <SuggestionCard state={state} />
+    </Context.Provider>
+  );
 }
