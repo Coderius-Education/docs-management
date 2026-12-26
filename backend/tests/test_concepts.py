@@ -185,6 +185,12 @@ async def test_get_concept_has_status_reason_and_behind(api_client):
         (_pr(), [_run(status="in_progress", conclusion=None)], "Wordt nog gecontroleerd"),
         (_pr(), [], "Wordt nog gecontroleerd"),
         (_pr(), [_run(conclusion="failure")], "Controle mislukt"),
+        # De conceptpagina leest de namen van de jobs uit deze zin (frontend/src/lib/meldingen.ts).
+        (
+            _pr(),
+            [_run(conclusion="failure"), _run("build (python)", conclusion="failure", id=2)],
+            "Controle mislukt: build, build (python).",
+        ),
         # Groen, maar op een oudere versie: telt niet.
         (_pr(), [_run(sha="oudesha")], "Wordt nog gecontroleerd"),
         (_pr(mergeable=False), [_run()], "Eerst conflicten oplossen"),
