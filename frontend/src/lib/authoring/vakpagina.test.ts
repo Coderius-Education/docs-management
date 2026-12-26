@@ -66,6 +66,13 @@ describe('vakpagina document edits', () => {
       licht: { primary: '#ffff00', primaryForeground: '#ffffff' },
     });
     doc = voegToe(doc, nieuwBlok(doc, 'Picture'));
-    expect(problemen(doc)).toHaveLength(2);
+    const plaatje = doc.blokken.at(-1)!.id;
+    expect(problemen(doc).map(({ blok, veld, modus }) => ({ blok, veld, modus }))).toEqual([
+      { blok: undefined, veld: 'primaryForeground', modus: 'licht' },
+      { blok: plaatje, veld: 'src', modus: undefined },
+      { blok: plaatje, veld: 'alt', modus: undefined },
+    ]);
+    doc = zetProp(zetProp(doc, plaatje, 'src', '/a.png'), plaatje, 'alt', 'Een lus');
+    expect(problemen(doc)).toHaveLength(1);
   });
 });

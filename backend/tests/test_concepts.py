@@ -35,6 +35,10 @@ def _run(name="build", status="completed", conclusion="success", sha="headsha", 
     return {"id": id, "name": name, "status": status, "conclusion": conclusion, "head_sha": sha}
 
 
+TEKST_FAILED = _run("tekst", conclusion="failure", id=2)
+TEST_FAILED = _run("test", conclusion="failure", id=3)
+
+
 def _mock_pr(pr: dict, runs: list[dict]):
     respx.get(f"{REPO}/pulls/9").mock(return_value=Response(200, json=pr))
     respx.get(f"{REPO}/commits/{pr['head']['sha']}/check-runs").mock(
@@ -63,7 +67,16 @@ def test_concept_branch_is_generated_and_parseable():
         ),
         (("open", False, True, [_run()]), "klaar"),
         (("open", False, None, [_run()]), "wordt_gecontroleerd"),
-        (("open", False, True, [_run(), _run("tekst", conclusion="failure", id=2)]), "aandacht"),
+        (("open", False, True, [_run(), TEKST_FAILED]), "klaar"),
+        (("open", False, True, [TEKST_FAILED]), "wordt_gecontroleerd"),
+        (
+            ("open", False, True, [_run(status="in_progress", conclusion=None), TEKST_FAILED]),
+            "wordt_gecontroleerd",
+        ),
+        (("open", False, True, [_run(conclusion="failure"), TEKST_FAILED]), "aandacht"),
+        (("open", False, True, [_run(), TEKST_FAILED, TEST_FAILED]), "aandacht"),
+        (("open", False, True, [_run(), TEST_FAILED]), "aandacht"),
+        (("open", False, False, [_run(), TEKST_FAILED]), "aandacht"),
         (("open", False, False, [_run()]), "aandacht"),
     ],
 )
@@ -185,6 +198,29 @@ async def test_get_concept_has_status_reason_and_behind(api_client):
         (_pr(), [_run(status="in_progress", conclusion=None)], "Wordt nog gecontroleerd"),
         (_pr(), [], "Wordt nog gecontroleerd"),
         (_pr(), [_run(conclusion="failure")], "Controle mislukt"),
+        # De conceptpagina leest de namen van de jobs uit deze zin (frontend/src/lib/meldingen.ts).
+        (
+            _pr(),
+            [_run(conclusion="failure"), _run("build (python)", conclusion="failure", id=2)],
+            "Controle mislukt: build, build (python).",
+        ),
+        (_pr(), [_run(), TEST_FAILED], "Controle mislukt: test."),
+        (_pr(), [_run(), TEKST_FAILED, TEST_FAILED], "Controle mislukt: test."),
+        (_pr(), [_run(conclusion="failure"), TEKST_FAILED], "Controle mislukt: build."),
+        (_pr(), [TEKST_FAILED], "Wordt nog gecontroleerd"),
+        (
+            _pr(),
+            [_run(status="in_progress", conclusion=None), TEKST_FAILED],
+            "Wordt nog gecontroleerd",
+        ),
+        (_pr(), [_run(sha="oudesha"), TEKST_FAILED], "Wordt nog gecontroleerd"),
+        (_pr(mergeable=False), [_run(), TEKST_FAILED], "Eerst conflicten oplossen"),
+        # Alleen de job die precies `tekst` heet is een suggestie.
+        (
+            _pr(),
+            [_run(), _run("tekst (python)", conclusion="failure", id=2)],
+            "Controle mislukt: tekst (python).",
+        ),
         # Groen, maar op een oudere versie: telt niet.
         (_pr(), [_run(sha="oudesha")], "Wordt nog gecontroleerd"),
         (_pr(mergeable=False), [_run()], "Eerst conflicten oplossen"),
@@ -228,6 +264,26 @@ async def test_publiceren_squash_merges_current_head(api_client):
         "sha": "headsha",
         "commit_title": "Uitleg over lussen",
     }
+
+
+@respx.mock
+async def test_failed_tekst_does_not_block_publishing(api_client):
+    auth = await make_logged_in_user(api_client)
+    _mock_pr(_pr(), [_run(), TEKST_FAILED])
+    respx.get(f"{REPO}/compare/main...concept/python-k3j4").mock(
+        return_value=Response(200, json={"behind_by": 0})
+    )
+    merge = respx.put(f"{REPO}/pulls/9/merge").mock(
+        return_value=Response(200, json={"merged": True, "sha": "squash"})
+    )
+    concept = (await api_client.get("/api/concepts/9")).json()
+    assert concept["status"] == "klaar"
+    assert concept["publish_blocked"] is None
+    resp = await api_client.post(
+        "/api/concepts/9/publiceren", headers={"X-CSRF-Token": auth["csrf"]}
+    )
+    assert resp.status_code == 200, resp.text
+    assert merge.called
 
 
 @respx.mock

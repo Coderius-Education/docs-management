@@ -1,19 +1,6 @@
 .homepage-studio {
   min-width: 0;
 }
-.homepage-studio-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.homepage-canvas-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 4px;
-}
 .homepage-canvas-surround {
   background: light-dark(#f2f4f7, #141519);
   padding: 24px;
@@ -285,9 +272,6 @@
   .homepage-section-gallery {
     gap: 8px;
   }
-  .homepage-studio-topbar > .mantine-Group-root {
-    gap: 6px;
-  }
 }
 
 .homepage-section:not(.is-selected)
@@ -329,11 +313,18 @@
   justify-content: space-between;
   margin-bottom: 8px;
 }
-.homepage-canvas-status {
-  justify-content: flex-end;
-}
 @media (max-width: 1100px) {
   .homepage-stage.has-panel {
     grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+/* Below the bar of the page, which stays in view from this width. */
+@container studio (min-width: 940px) {
+  .homepage-selection-toolbar {
+    top: calc(var(--app-shell-header-offset, 0rem) + 66px);
+  }
+  .homepage-panel {
+    top: calc(var(--app-shell-header-offset, 0rem) + 66px);
+    max-height: calc(100vh - var(--app-shell-header-offset, 0rem) - 82px);
   }
 }

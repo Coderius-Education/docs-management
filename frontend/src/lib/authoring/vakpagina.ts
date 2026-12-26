@@ -325,18 +325,36 @@ export function contrast(a: string, b: string): number {
 
 export const isHex = (waarde?: string) => !!waarde && /^#[0-9a-fA-F]{6}$/.test(waarde);
 
+export interface VakProbleem {
+  tekst: string;
+  /** Where it is fixed: a block with the field, or a colour of the theme. */
+  blok?: string;
+  veld: string;
+  modus?: 'licht' | 'donker';
+}
+
 /** Problems the teacher must fix before saving (the server checks again). */
-export function problemen(doc: Vakpagina): string[] {
-  const uit: string[] = [];
+export function problemen(doc: Vakpagina): VakProbleem[] {
+  const uit: VakProbleem[] = [];
   for (const modus of ['licht', 'donker'] as const) {
     const k = doc.thema?.[modus];
     if (isHex(k?.primary) && isHex(k?.primaryForeground) && contrast(k!.primary!, k!.primaryForeground!) < 4.5)
-      uit.push(`Thema ${modus}: tekst op de hoofdkleur is slecht leesbaar (minder dan 4,5:1).`);
+      uit.push({
+        tekst: `De tekst op de hoofdkleur is slecht leesbaar in het ${modus === 'licht' ? 'lichte' : 'donkere'} thema. Kies een lichtere of donkerdere kleur.`,
+        veld: 'primaryForeground',
+        modus,
+      });
   }
   const loop = (lijst: Blok[]) => {
     for (const b of lijst) {
-      if (b.type === 'Picture' && (!b.props.src || !b.props.alt))
-        uit.push(`${BLOK_NAMEN.Picture} “${b.id}” heeft een afbeelding en een beschrijving nodig.`);
+      if (b.type === 'Picture' && !b.props.src)
+        uit.push({ tekst: 'Kies een afbeelding.', blok: b.id, veld: 'src' });
+      if (b.type === 'Picture' && !b.props.alt)
+        uit.push({
+          tekst: 'Beschrijf de afbeelding voor wie hem niet ziet.',
+          blok: b.id,
+          veld: 'alt',
+        });
       if (b.kinderen) loop(b.kinderen);
     }
   };

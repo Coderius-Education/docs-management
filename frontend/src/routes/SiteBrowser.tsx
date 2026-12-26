@@ -22,11 +22,11 @@ import {
   IconPlus,
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { newSiteBranch, useConcepts } from '../api/git';
 import { usePage, usePreviews, useSites, useTree } from '../api/hooks';
-import { contentScope, scopedKey, siteHost } from '../api/types';
+import { type ContentScope, contentScope, scopedKey, siteHost } from '../api/types';
 import { categoryContent, friendlyName } from '../lib/authoring/folders';
 import { splitFrontmatter } from '../lib/frontmatter';
 import { MdxPreview } from '../lib/mdx-preview/MdxPreview';
@@ -34,7 +34,62 @@ import { type FileAction, FileActionModal } from '../components/FileActionModal'
 import { NewFolderModal } from '../components/NewFolderModal';
 import { NewMetadataModal } from '../components/NewMetadataModal';
 import { NewPageModal } from '../components/NewPageModal';
-import { PageTree } from '../components/PageTree';
+import { PageTree, TreeFilter } from '../components/PageTree';
+
+/** One row with every part of a course. */
+function CourseSections({
+  site,
+  branch,
+  scope,
+}: {
+  site: string;
+  branch: string;
+  scope: ContentScope;
+}) {
+  const browse = (next: ContentScope) =>
+    `/sites/${site}?${new URLSearchParams({ ref: branch, scope: next })}`;
+  const sections = [
+    { label: 'Lessen', scope: 'docs', to: browse('docs') },
+    { label: "Pagina's", scope: 'pages', to: browse('pages') },
+    ...(site === 'home'
+      ? []
+      : [
+          {
+            label: 'Startpagina en vormgeving',
+            scope: 'homepage',
+            to: `/sites/${site}/edit?${new URLSearchParams({ scope: 'homepage', path: 'homepage.mdx', ref: branch })}`,
+          },
+        ]),
+    { label: 'Geavanceerd', scope: 'metadata', to: browse('metadata') },
+  ];
+  return (
+    <Group
+      component="nav"
+      aria-label="Onderdelen van de cursus"
+      gap={4}
+      mb="md"
+      wrap="nowrap"
+      style={{ overflowX: 'auto' }}
+    >
+      {sections.map((section) => (
+        <Button
+          key={section.scope}
+          component={Link}
+          to={section.to}
+          size="sm"
+          px="sm"
+          variant={section.scope === scope ? 'light' : 'subtle'}
+          color={section.scope === scope ? undefined : 'gray'}
+          c={section.scope === scope ? undefined : 'var(--mantine-color-text)'}
+          style={{ flexShrink: 0 }}
+          aria-current={section.scope === scope ? 'page' : undefined}
+        >
+          {section.label}
+        </Button>
+      ))}
+    </Group>
+  );
+}
 
 export function SiteBrowser() {
   const { site = '' } = useParams();
@@ -48,6 +103,8 @@ export function SiteBrowser() {
 
   const scope = contentScope(searchParams.get('scope'));
   const selectedPath = searchParams.get('path');
+  const [filter, setFilter] = useState('');
+  useEffect(() => setFilter(''), [site, scope]);
   useEffect(() => {
     setRef(searchParams.get('ref') ?? 'main');
   }, [searchParams]);
@@ -112,6 +169,10 @@ export function SiteBrowser() {
       : scope === 'metadata'
         ? 'Alle instellingen'
         : 'Alle lessen';
+  const editPage = (path: string) =>
+    navigate(
+      `/sites/${site}/${scope === 'metadata' ? 'metadata' : 'edit'}?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(ref)}&scope=${scope}`,
+    );
   function selectFolder(folder: string) {
     setSearchParams({ ref, scope, ...(folder ? { folder } : {}) });
   }
@@ -246,35 +307,12 @@ export function SiteBrowser() {
         />
       )}
 
-      <Group mb="md">
-        <SegmentedControl
-          aria-label="Inhoudstype"
-          value={scope}
-          onChange={(next) => setSearchParams({ ref, scope: next })}
-          data={[
-            { value: 'docs', label: 'Lessen' },
-            { value: 'pages', label: "Pagina's" },
-            { value: 'metadata', label: 'Geavanceerd' },
-          ]}
-        />
-        {site !== 'home' && (
-          <Button
-            variant="light"
-            onClick={() =>
-              navigate(
-                `/sites/${site}/edit?${new URLSearchParams({ scope: 'homepage', path: 'homepage.mdx', ref })}`,
-              )
-            }
-          >
-            Startpagina en vormgeving
-          </Button>
-        )}
-      </Group>
+      <CourseSections site={site} branch={ref} scope={scope} />
       {scope === 'metadata' && (
-        <Alert mb="md" color="blue">
+        <Text size="sm" c="dimmed" mb="md">
           Mappen beheer je bij Lessen. Hier kun je de onderliggende
           categorie-instellingen en tags aanpassen.
-        </Alert>
+        </Text>
       )}
       {actionError && (
         <Alert color="red" mb="md">
@@ -290,6 +328,17 @@ export function SiteBrowser() {
       <Grid>
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Paper withBorder p="xs">
+            <TreeFilter
+              value={filter}
+              onChange={setFilter}
+              label={
+                scope === 'docs'
+                  ? 'Zoek een les of map'
+                  : scope === 'metadata'
+                    ? 'Zoek een instelling'
+                    : 'Zoek een pagina of map'
+              }
+            />
             <Button
               variant={selectedFolder ? 'subtle' : 'light'}
               fullWidth
@@ -306,7 +355,9 @@ export function SiteBrowser() {
                 <PageTree
                   items={tree ?? []}
                   selected={selectedPath}
+                  query={filter}
                   onSelect={(path) => setSearchParams({ path, ref, scope })}
+                  onOpen={editPage}
                   metadata={scope === 'metadata'}
                   selectedFolder={selectedFolder}
                   onFolderSelect={selectFolder}
@@ -409,20 +460,16 @@ export function SiteBrowser() {
                     <Button
                       size="xs"
                       leftSection={<IconPencil size={14} />}
-                      onClick={() =>
-                        navigate(
-                          `/sites/${site}/${scope === 'metadata' ? 'metadata' : 'edit'}?path=${encodeURIComponent(page.path)}&ref=${encodeURIComponent(ref)}&scope=${scope}`,
-                        )
-                      }
+                      onClick={() => editPage(page.path)}
                     >
                       Bewerken
                     </Button>
                   </Group>
                 </Group>
                 {split?.error && view === 'voorbeeld' && (
-                  <Alert color="orange" mb="sm">
-                    {split.error}
-                  </Alert>
+                  <Text size="sm" c="dimmed" mb="sm" role="status">
+                    Dit voorbeeld lukt nog niet, daarom zie je de broncode. {split.error}
+                  </Text>
                 )}
                 <ScrollArea h="62vh">
                   {split && !split.error && view === 'voorbeeld' ? (

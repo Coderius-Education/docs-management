@@ -41,6 +41,11 @@ import { useMe, usePreviews, useSites, useSubjects } from '../api/hooks';
 import type { SiteInfo } from '../api/types';
 import { SaveModal } from '../components/SaveModal';
 import { ResourceRecovery, useResourceDraft } from '../components/editor/ResourceRecovery';
+import {
+  CanvasView,
+  StudioToolbar,
+  focusField,
+} from '../components/editor/studio/StudioToolbar';
 import { type CanvasContext, VakCanvas } from '../components/editor/vakpagina/VakCanvas';
 import {
   BLOK_NAMEN,
@@ -57,6 +62,7 @@ import {
   problemen,
   standaardDocument,
   type Vakpagina,
+  type VakProbleem,
   verplaatsBlok,
   verwijderBlok,
   vindBlok,
@@ -214,7 +220,9 @@ function Studio({
     }
   }
 
+  const lijst = doc ? problemen(doc) : [];
   const ctx: CanvasContext = {
+    problemen: lijst,
     vakNaam,
     sites: vakSites,
     gekozen,
@@ -231,47 +239,73 @@ function Studio({
     },
   };
 
-  const lijst = doc ? problemen(doc) : [];
-  const blocked = !draft.dirty || !!draft.recovery || uploading || lijst.length > 0 || !doc;
+  const waiting = draft.recovery
+    ? 'Kies eerst wat je met de herstelkopie doet'
+    : uploading
+      ? 'De afbeelding wordt geüpload…'
+      : undefined;
+  const blocked = !draft.dirty || !!waiting || lijst.length > 0 || !doc;
+  function gaNaar({ blok, veld, modus: thema }: VakProbleem) {
+    if (blok) {
+      setGekozen(blok);
+      setTab('blok');
+    } else setTab('thema');
+    if (thema) setModus(thema);
+    focusField(`[data-field="${veld}"]`);
+  }
   const pad = `src/lib/vakpaginas/${vak}.json`;
 
   return (
-    <Stack gap="md" className="editor-page">
-      <Group justify="space-between" className="editor-toolbar">
-        <div>
-          <Title order={3}>Vakpagina {vakNaam}</Title>
-          <Text size="xs" c="dimmed">
-            De startpagina van {domein}
-          </Text>
-        </div>
-        <Group gap="xs">
-          {previewUrl && (
-            <Button size="xs" variant="subtle" component="a" href={previewUrl} target="_blank" rel="noopener noreferrer">
-              Voorbeeld ↗
-            </Button>
-          )}
-          <Badge variant="light" maw={260} title={conceptTitle}>
-            {conceptTitle}
-          </Badge>
-          <Text size="sm" role="status">
-            {draft.dirty ? 'Niet opgeslagen' : 'Opgeslagen'}
-          </Text>
-          <Button disabled={blocked} onClick={() => setSaveOpen(true)}>
-            Opslaan…
-          </Button>
-        </Group>
-      </Group>
+    <Stack gap="sm" className="editor-page studio-page">
+      <StudioToolbar
+        title={`Vakpagina ${vakNaam}`}
+        conceptTitle={`${domein} · ${conceptTitle}`}
+        tools={
+          doc &&
+          !draft.recovery && (
+            <>
+              <CanvasView
+                device={apparaat === 'mobiel' ? 'mobile' : 'desktop'}
+                onDevice={(device) => setApparaat(device === 'mobile' ? 'mobiel' : 'desktop')}
+                mode={modus === 'donker' ? 'dark' : 'light'}
+                onMode={(mode) => setModus(mode === 'dark' ? 'donker' : 'licht')}
+              />
+              <BlokMenu
+                label="Blok toevoegen"
+                ouder={null}
+                voegToe={(type) => {
+                  const blok = nieuwBlok(doc, type);
+                  zet(voegToe(doc, blok));
+                  setGekozen(blok.id);
+                  setTab('blok');
+                }}
+              />
+            </>
+          )
+        }
+        problems={
+          draft.recovery
+            ? []
+            : lijst.map((probleem) => ({
+                ...probleem,
+                id: `${probleem.blok ?? probleem.modus}:${probleem.veld}`,
+                message: probleem.tekst,
+                place: probleem.blok ? BLOK_NAMEN.Picture : 'Thema',
+              }))
+        }
+        onProblem={gaNaar}
+        waiting={waiting}
+        dirty={draft.dirty}
+        saveDisabled={blocked}
+        onSave={() => setSaveOpen(true)}
+        previewUrl={previewUrl}
+      />
       <ResourceRecovery draft={draft} />
       {initial.document_error && draft.content === tekstVan(initial.document) && (
-        <Alert color="red" title="Het opgeslagen ontwerp bevat een fout">
-          {initial.document_error} Pas het aan en sla opnieuw op.
+        <Alert color="red" title="Het opgeslagen ontwerp kon niet worden geladen">
+          {initial.document_error}
         </Alert>
       )}
-      {lijst.map((probleem) => (
-        <Alert color="orange" key={probleem}>
-          {probleem}
-        </Alert>
-      ))}
 
       {!doc ? (
         <Paper withBorder p="lg">
@@ -289,42 +323,10 @@ function Studio({
         !draft.recovery && (
           <Grid gutter="md">
             <Grid.Col span={{ base: 12, lg: 8 }}>
-              <Group justify="space-between" mb="xs">
-                <SegmentedControl
-                  size="xs"
-                  value={apparaat}
-                  onChange={(v) => setApparaat(v as 'desktop' | 'mobiel')}
-                  data={[
-                    { value: 'desktop', label: 'Computer' },
-                    { value: 'mobiel', label: 'Telefoon' },
-                  ]}
-                />
-                <SegmentedControl
-                  size="xs"
-                  value={modus}
-                  onChange={(v) => setModus(v as 'licht' | 'donker')}
-                  data={[
-                    { value: 'licht', label: 'Licht' },
-                    { value: 'donker', label: 'Donker' },
-                  ]}
-                />
-              </Group>
               <VakCanvas doc={doc} ctx={ctx} modus={modus} apparaat={apparaat} />
-              <Group mt="sm">
-                <BlokMenu
-                  label="Blok toevoegen"
-                  ouder={null}
-                  voegToe={(type) => {
-                    const blok = nieuwBlok(doc, type);
-                    zet(voegToe(doc, blok));
-                    setGekozen(blok.id);
-                    setTab('blok');
-                  }}
-                />
-              </Group>
             </Grid.Col>
             <Grid.Col span={{ base: 12, lg: 4 }}>
-              <Paper withBorder p="md" pos="sticky" top={72}>
+              <Paper withBorder p="md" className="vak-paneel">
                 <Tabs value={tab} onChange={setTab}>
                   <Tabs.List mb="md">
                     <Tabs.Tab value="blok">Blok</Tabs.Tab>
@@ -478,8 +480,12 @@ function BlokInspector({
   const p = blok.props;
   const prop = <K extends keyof BlokProps>(sleutel: K, waarde: BlokProps[K] | '' | undefined) =>
     zet(zetProp(doc, blok.id, sleutel, waarde));
+  const fout = (sleutel: string) =>
+    problemen(doc).find((probleem) => probleem.blok === blok.id && probleem.veld === sleutel)?.tekst;
   const tekstveld = (label: string, sleutel: keyof BlokProps, beschrijving?: string) => (
     <TextInput
+      data-field={sleutel}
+      error={fout(sleutel)}
       label={label}
       description={beschrijving}
       value={(p[sleutel] as string | undefined) ?? ''}
@@ -771,6 +777,7 @@ function ThemaPaneel({
       />
       <ColorInput
         label="Tekst op de hoofdkleur"
+        data-field="primaryForeground"
         format="hex"
         value={kleuren.primaryForeground ?? ''}
         onChange={(v) => zetKleur('primaryForeground', v)}

@@ -92,6 +92,29 @@ test('a teacher designs the informatica landing page and saves it into a concept
 test('the sidebar links each vak to its landing page', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  await page.getByRole('navigation').getByText('Vakpagina').first().click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Informatica' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Vakpagina' }).click();
   await expect(page).toHaveURL(/\/vakken\/informatica\/pagina$/);
+});
+
+test('a picture without description says so on the block and the bar leads to the field', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/vakken/informatica/pagina');
+  await main(page).getByRole('button', { name: 'Ontwerp de vakpagina' }).click();
+  await main(page).getByRole('button', { name: 'Blok toevoegen' }).click();
+  await page.getByRole('menuitem', { name: 'Afbeelding' }).click();
+  const block = main(page).getByRole('button', { name: 'Afbeelding bewerken' });
+  await expect(block).toContainText('Beschrijf de afbeelding voor wie hem niet ziet.');
+  await main(page).getByRole('button', { name: 'Cursusoverzicht bewerken' }).click();
+
+  await main(page).getByRole('button', { name: 'Eerst 2 punten oplossen' }).click();
+  await page.getByRole('menuitem', { name: /Beschrijf de afbeelding/ }).click();
+  const description = main(page).getByRole('textbox', { name: 'Beschrijving' });
+  await expect(description).toBeFocused();
+  await description.fill('Een lus');
+  await main(page).getByRole('textbox', { name: 'Adres van de afbeelding' }).fill('/img/lus.png');
+  await expect(main(page).getByRole('button', { name: /oplossen/ })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Opslaan…' })).toBeEnabled();
 });

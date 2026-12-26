@@ -11,6 +11,8 @@ export interface SiteGroup {
 export const OTHER_GROUP = '__overig';
 
 export const SIDEBAR_CLOSED_KEY = 'beheer:sidebar:gesloten-vakken';
+export const SIDEBAR_OPENED_KEY = 'beheer:sidebar:open-vakken';
+export const SIDEBAR_EDITING_KEY = 'beheer:sidebar:tijdens-bewerken';
 export const DASHBOARD_CLOSED_KEY = 'beheer:dashboard:gesloten-vakken';
 
 /** One group per Vak in registry order; the main site (no Vak) comes last. Empty groups are dropped. */
@@ -58,4 +60,24 @@ export function parseClosed(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/** The Vak of the course or Vakpagina this address belongs to. */
+export function subjectOfPath(pathname: string, groups: SiteGroup[]): string | undefined {
+  const [, kind, slug] = pathname.split('/');
+  if (kind === 'vakken') return slug;
+  if (kind !== 'sites') return undefined;
+  return groups.find((group) => group.sites.some((site) => site.slug === slug))?.key;
+}
+
+/** What the teacher opened or closed wins; otherwise only the current Vak is open. */
+export function isSidebarOpen(
+  key: string,
+  current: string | undefined,
+  opened: string[],
+  closed: string[],
+): boolean {
+  if (opened.includes(key)) return true;
+  if (closed.includes(key)) return false;
+  return key === current;
 }

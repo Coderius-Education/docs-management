@@ -19,6 +19,9 @@ CONCEPT_PREFIX = "concept/"
 NEW_SITE_PREFIX = "nieuwe-site-"
 # De verplichte CI-check: de aggregerende job `build` in docs/.github/workflows/build.yml.
 REQUIRED_CHECK = "build"
+# Spelling en schrijfstijl zijn suggesties: de job `build-klaar` in die build.yml laat
+# `tekst` bewust buiten de verplichte check, dus hier houdt hij publiceren ook niet tegen.
+OPTIONAL_CHECK = "tekst"
 _OK_CONCLUSIONS = {"success", "skipped", "neutral"}
 
 
@@ -228,6 +231,18 @@ def latest_runs(runs: list[dict]) -> list[dict]:
     return list(latest.values())
 
 
+def blocking_failures(runs: list[dict]) -> list[str]:
+    return sorted(
+        {
+            r["name"]
+            for r in runs
+            if r["name"] != OPTIONAL_CHECK
+            and r["status"] == "completed"
+            and r["conclusion"] not in _OK_CONCLUSIONS
+        }
+    )
+
+
 def concept_status(
     state: str,
     merged: bool,
@@ -244,7 +259,7 @@ def concept_status(
     runs = latest_runs(runs or [])
     if mergeable is False:
         return "aandacht"
-    if any(r["status"] == "completed" and r["conclusion"] not in _OK_CONCLUSIONS for r in runs):
+    if blocking_failures(runs):
         return "aandacht"
     if not runs:
         return "concept"
@@ -265,13 +280,8 @@ def publish_block_reason(
         return "Dit concept is verworpen."
     runs = latest_runs([r for r in runs if r.get("head_sha", head_sha) == head_sha])
     build = build_check(runs, head_sha)
-    failed = [
-        r["name"]
-        for r in runs
-        if r["status"] == "completed" and r["conclusion"] not in _OK_CONCLUSIONS
-    ]
-    if failed:
-        return "Controle mislukt: " + ", ".join(sorted(set(failed))) + "."
+    if failed := blocking_failures(runs):
+        return "Controle mislukt: " + ", ".join(failed) + "."
     if build is None or build["status"] != "completed":
         return "Wordt nog gecontroleerd…"
     if build["conclusion"] != "success":

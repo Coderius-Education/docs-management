@@ -555,7 +555,8 @@ test('the editor shows what the concept check found in the open lesson', async (
   );
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   const banner = page.getByRole('alert').filter({ hasText: 'De controle van het concept meldt 1 punt' });
-  await expect(banner).toContainText("spelling: Onbekend woord: 'lusje'");
+  await expect(banner).toContainText("Onbekend woord: 'lusje'");
+  await expect(banner).not.toContainText('spelling');
   await expect(banner).toContainText('regel 5');
   await expect(banner).not.toContainText('andere les');
   await banner.getByRole('link', { name: 'Naar het concept' }).click();

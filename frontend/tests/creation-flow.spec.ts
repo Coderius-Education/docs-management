@@ -124,9 +124,8 @@ test('folder settings open the existing YAML metadata file without replacing its
 }) => {
   await mockCreation(page);
   await page.goto('/sites/python?ref=lesson');
-  await page
-    .getByRole('button', { name: 'Mapinstellingen Basis', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Acties Basis', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mapinstellingen' }).click();
   await expect(page).toHaveURL(
     /metadata\?path=01-basis%2F_category_.yaml&ref=lesson&scope=metadata$/,
   );

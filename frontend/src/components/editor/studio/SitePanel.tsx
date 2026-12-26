@@ -1,6 +1,7 @@
-import { Accordion, Alert, Stack, Text } from '@mantine/core';
+import { Accordion, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { parseSettings } from '../../../lib/authoring/settings';
+import { settingPlace } from '../../../lib/authoring/studioProblems';
 import { RawEditor } from '../RawEditor';
 import {
   NumberSetting,
@@ -13,7 +14,7 @@ import {
 
 /** The whole site-settings.json, for values without a visual control. */
 function SettingsSource() {
-  const { value, onChange } = useSettings();
+  const { value, onChange, errors } = useSettings();
   const serialized = JSON.stringify(value, null, 2);
   const [text, setText] = useState(serialized);
   const [error, setError] = useState('');
@@ -32,7 +33,14 @@ function SettingsSource() {
         Alleen de eigen aanpassingen van deze cursus. Wat hier ontbreekt, komt
         uit de cursusconfiguratie.
       </Text>
-      <div className="studio-source">
+      {Object.entries(errors)
+        .filter(([path]) => settingPlace(path).part === 'source')
+        .map(([path, message]) => (
+          <Text key={path} size="xs" className="studio-error">
+            {path === 'settings' ? message : `${path}: ${message}`}
+          </Text>
+        ))}
+      <div className="studio-source" data-field="source">
         <RawEditor
           language="json"
           height="360px"
@@ -51,9 +59,9 @@ function SettingsSource() {
         />
       </div>
       {error && (
-        <Alert color="red" p="xs">
+        <Text size="xs" className="studio-error" role="status">
           {error} Je wijziging telt pas mee als de JSON klopt.
-        </Alert>
+        </Text>
       )}
     </Stack>
   );
