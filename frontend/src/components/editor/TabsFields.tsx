@@ -18,6 +18,7 @@ import {
   type TabItemModel,
 } from '../../lib/authoring/content';
 import type { LessonNode } from '../../lib/authoring/syntax';
+import { FoldedFields } from './FoldedFields';
 
 export function TabsFields({
   source,
@@ -57,107 +58,16 @@ export function TabsFields({
   return (
     <Stack gap="sm">
       {dynamic && (
-        <Alert color="orange">
-          Dynamische eigenschappen blijven in de bron behouden. De bijbehorende
-          velden zijn vergrendeld.
-        </Alert>
+        <Text size="xs" c="dimmed">
+          Een deel van deze tabbladen wordt met code ingesteld. Die velden pas
+          je alleen in de broncode aan.
+        </Text>
       )}
       {!model.canChangeItems && (
-        <Alert color="orange">
-          Deze groep heeft aanvullende kinderen of een eigen lijst met
-          tabwaarden. Voeg tabbladen toe of verwijder ze via de bron.
-        </Alert>
+        <Text size="xs" c="dimmed">
+          Tabbladen toevoegen of verwijderen kan hier alleen via de broncode.
+        </Text>
       )}
-      <Group grow>
-        <TextInput
-          size="xs"
-          label="Tabgroep-ID"
-          description="Gelijke groepen onthouden samen de gekozen tab."
-          disabled={!model.groupId.editable}
-          value={
-            typeof model.groupId.value === 'string' ? model.groupId.value : ''
-          }
-          onChange={(event) =>
-            edit(model.node, 'groupId', event.currentTarget.value || undefined)
-          }
-        />
-        <Select
-          size="xs"
-          label="Standaardtabblad"
-          disabled={!model.defaultValue.editable}
-          value={
-            defaultValue === null
-              ? 'none'
-              : defaultValue
-                ? `tab:${defaultValue}`
-                : 'auto'
-          }
-          data={[
-            { value: 'auto', label: 'Automatisch (bestaande standaard)' },
-            { value: 'none', label: 'Geen tabblad geselecteerd' },
-            ...choices.filter(
-              (choice, index) =>
-                choices.findIndex((other) => other.value === choice.value) ===
-                index,
-            ),
-          ]}
-          onChange={(value) =>
-            edit(
-              model.node,
-              'defaultValue',
-              value === 'auto'
-                ? undefined
-                : value === 'none'
-                  ? null
-                  : value?.slice(4),
-            )
-          }
-        />
-      </Group>
-      <Checkbox
-        label="Alleen het actieve tabblad laden (lazy)"
-        checked={model.lazy.value === true}
-        disabled={!model.lazy.editable}
-        onChange={(event) =>
-          edit(model.node, 'lazy', event.currentTarget.checked)
-        }
-      />
-      <Group grow>
-        <Select
-          size="xs"
-          label="Tabkeuze in URL"
-          disabled={!model.queryString.editable}
-          value={
-            typeof model.queryString.value === 'string'
-              ? 'custom'
-              : model.queryString.value
-                ? 'auto'
-                : 'off'
-          }
-          data={[
-            { value: 'off', label: 'Uit' },
-            { value: 'auto', label: 'Automatische parameter' },
-            { value: 'custom', label: 'Eigen parameter' },
-          ]}
-          onChange={(value) =>
-            edit(
-              model.node,
-              'queryString',
-              value === 'custom' ? 'tab' : value === 'auto',
-            )
-          }
-        />
-        {typeof model.queryString.value === 'string' && (
-          <TextInput
-            size="xs"
-            label="URL-parameter"
-            value={model.queryString.value}
-            onChange={(event) =>
-              edit(model.node, 'queryString', event.currentTarget.value)
-            }
-          />
-        )}
-      </Group>
       {model.items.map((item, index) => (
         <Stack
           key={`${index}:${String(item.value.value)}`}
@@ -229,6 +139,102 @@ export function TabsFields({
       >
         Tabblad toevoegen
       </Button>
+      <FoldedFields label="Instellingen van de tabbladen">
+        <Group grow>
+          <TextInput
+            size="xs"
+            label="Tabgroep-ID"
+            description="Gelijke groepen onthouden samen de gekozen tab."
+            disabled={!model.groupId.editable}
+            value={
+              typeof model.groupId.value === 'string' ? model.groupId.value : ''
+            }
+            onChange={(event) =>
+              edit(
+                model.node,
+                'groupId',
+                event.currentTarget.value || undefined,
+              )
+            }
+          />
+          <Select
+            size="xs"
+            label="Standaardtabblad"
+            disabled={!model.defaultValue.editable}
+            value={
+              defaultValue === null
+                ? 'none'
+                : defaultValue
+                  ? `tab:${defaultValue}`
+                  : 'auto'
+            }
+            data={[
+              { value: 'auto', label: 'Automatisch (bestaande standaard)' },
+              { value: 'none', label: 'Geen tabblad geselecteerd' },
+              ...choices.filter(
+                (choice, index) =>
+                  choices.findIndex((other) => other.value === choice.value) ===
+                  index,
+              ),
+            ]}
+            onChange={(value) =>
+              edit(
+                model.node,
+                'defaultValue',
+                value === 'auto'
+                  ? undefined
+                  : value === 'none'
+                    ? null
+                    : value?.slice(4),
+              )
+            }
+          />
+        </Group>
+        <Checkbox
+          label="Alleen het actieve tabblad laden (lazy)"
+          checked={model.lazy.value === true}
+          disabled={!model.lazy.editable}
+          onChange={(event) =>
+            edit(model.node, 'lazy', event.currentTarget.checked)
+          }
+        />
+        <Group grow>
+          <Select
+            size="xs"
+            label="Tabkeuze in URL"
+            disabled={!model.queryString.editable}
+            value={
+              typeof model.queryString.value === 'string'
+                ? 'custom'
+                : model.queryString.value
+                  ? 'auto'
+                  : 'off'
+            }
+            data={[
+              { value: 'off', label: 'Uit' },
+              { value: 'auto', label: 'Automatische parameter' },
+              { value: 'custom', label: 'Eigen parameter' },
+            ]}
+            onChange={(value) =>
+              edit(
+                model.node,
+                'queryString',
+                value === 'custom' ? 'tab' : value === 'auto',
+              )
+            }
+          />
+          {typeof model.queryString.value === 'string' && (
+            <TextInput
+              size="xs"
+              label="URL-parameter"
+              value={model.queryString.value}
+              onChange={(event) =>
+                edit(model.node, 'queryString', event.currentTarget.value)
+              }
+            />
+          )}
+        </Group>
+      </FoldedFields>
       {error && <Alert color="red">{error}</Alert>}
     </Stack>
   );

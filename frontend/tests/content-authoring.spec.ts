@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockConcepts } from './studio-mock';
+import {
+  openSaveDialog,
+  openSettings,
+  openSidePreview,
+  saveButton,
+  saveInConcept as save,
+} from './editor-helpers';
 import YAML from 'yaml';
 
 async function mockContent(page: Page, initial: string) {
@@ -56,16 +63,6 @@ async function mockContent(page: Page, initial: string) {
   ]);
   return saves;
 }
-async function save(page: Page) {
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Verder bewerken', exact: true })
-    .click();
-}
 async function choose(page: Page, label: string, option: string) {
   const field = page.getByRole('textbox', { name: label, exact: true });
   const item = page.getByRole('option', { name: option, exact: true });
@@ -88,6 +85,7 @@ test('advanced title edits preserve original YAML comments and intentional comme
     "---\n# original header\ntitle: 'Original' # title note\nunknown: {nested: true} # keep custom note\n---\n\nBody",
   );
   await page.goto('/sites/python/edit?path=yaml-comments.mdx&ref=lesson');
+  await openSettings(page);
   await page.getByRole('button', { name: 'Geavanceerd', exact: true }).click();
   const yaml = page.getByLabel('Alle eigenschappen als YAML', { exact: true });
   await expect(yaml).toHaveValue(
@@ -115,6 +113,7 @@ test('properties preserve explicit false and disabled links through repeated sav
     "---\n# Keep metadata comments\ntitle: 'Original' # title note\nhide_title: true\npagination_prev: previous\nunknown:\n  nested: [one, two] # nested note\n---\n\nLesson text",
   );
   await page.goto('/sites/python/edit?path=properties.mdx&ref=lesson');
+  await openSettings(page);
   await page
     .getByRole('textbox', { name: 'Titel', exact: true })
     .fill('Updated');
@@ -146,19 +145,16 @@ test('invalid advanced YAML and property values block saving and retain repair t
 }) => {
   const saves = await mockContent(page, '---\ntitle: Initial\n---\n\nText');
   await page.goto('/sites/python/edit?path=invalid.mdx&ref=lesson');
+  await openSettings(page);
   await page.getByRole('button', { name: 'Geavanceerd', exact: true }).click();
   const yaml = page.getByLabel('Alle eigenschappen als YAML', { exact: true });
   await yaml.fill('title: [');
   await expect(yaml).toHaveValue('title: [');
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await yaml.fill(
     'title: Changed\ntoc_min_heading_level: 6\ntoc_max_heading_level: 2',
   );
-  await expect(
-    page.getByRole('button', { name: 'Opslaan…', exact: true }),
-  ).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await yaml.fill(
     '# authored comment\ntitle: Changed\npagination_next: null\nhide_title: false\ncustom: { nested: [1, 2] }\n',
   );
@@ -183,6 +179,7 @@ test('standalone pages offer applicable fields and preserve custom docs metadata
     '---\ntitle: Page\nsidebar_label: keep-custom\n---\n\nText',
   );
   await page.goto('/sites/python/edit?path=about.mdx&ref=lesson&scope=pages');
+  await openSettings(page);
   await expect(
     page.getByRole('button', { name: 'Menu en navigatie', exact: true }),
   ).toHaveCount(0);
@@ -217,9 +214,11 @@ test('visual code metadata and stable heading IDs survive saving with unknown so
   );
   await page.goto('/sites/python/edit?path=code.mdx&ref=lesson');
   await page.getByLabel('Koptekst', { exact: true }).fill('Changed heading');
-  await expect(page.getByLabel('Vast kop-ID', { exact: true })).toHaveValue(
+  await expect(page.getByLabel('Vaste linknaam', { exact: true })).toHaveValue(
     'stable',
   );
+  await page.getByRole('button', { name: /^Code-instellingen/ }).click();
+  await openSidePreview(page);
   await page
     .getByLabel('Titel van codevoorbeeld', { exact: true })
     .fill('lesson.py');
@@ -251,6 +250,10 @@ test('visual tabs edit labels, defaults and group settings while keeping imports
     'import Group from \'@theme/Tabs\';\nimport Item from \'@theme/TabItem\';\n\n<Group groupId="language" defaultValue="two" custom={keep()}>\n<Item value="one" label="One">\n\nFirst\n\n<Unknown />\n\n</Item>\n<Item value="two" label="Two">\n\nSecond\n\n</Item>\n</Group>';
   const saves = await mockContent(page, source);
   await page.goto('/sites/python/edit?path=tabs.mdx&ref=lesson');
+  await page
+    .getByRole('button', { name: 'Instellingen van de tabbladen' })
+    .click();
+  await openSidePreview(page);
   await page.getByLabel('Label tabblad 1', { exact: true }).fill('Python');
   await page.getByLabel('Tabgroep-ID', { exact: true }).fill('examples');
   await choose(page, 'Standaardtabblad', 'Python');
@@ -316,21 +319,24 @@ test('adding tabs inside a tip places imports at document scope', async ({
   );
 });
 
-test('page settings sit below the editor and the save dialog folds the diff away', async ({
+test('page settings sit beside the lesson and the save dialog folds the diff away', async ({
   page,
 }) => {
   await mockContent(page, '---\ntitle: Les\n---\n\nEerste zin.');
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
-  const settings = page.locator('#pagina-instellingen');
-  await expect(settings).toBeVisible();
-  const below = await settings.evaluate((el) => {
-    const workspace = document.querySelector('.editor-workspace');
-    return !!workspace && !!(workspace.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(below).toBe(true);
+  const text = page.locator('.milkdown .ProseMirror');
+  await expect(text).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  const wide = (await text.boundingBox())!.width;
+  await openSettings(page);
+  const lesson = (await text.boundingBox())!;
+  const panel = (await page.locator('#editor-zijpaneel').boundingBox())!;
+  expect(lesson.width).toBeLessThan(wide);
+  expect(panel.x).toBeGreaterThanOrEqual(lesson.x + lesson.width);
+  await expect(page.getByLabel('Titel', { exact: true })).toBeInViewport();
 
   await page.getByLabel('Titel', { exact: true }).fill('Nieuwe les');
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
+  await openSaveDialog(page);
   const toggle = page.getByRole('button', { name: /Wijzigingen bekijken/ });
   await expect(toggle).toContainText('(+1 −1, 1 bestand)');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -371,7 +377,7 @@ test('Blok toevoegen in the toolbar inserts at the cursor, also mid-paragraph', 
     .locator('.editor-session-toolbar')
     .getByRole('button', { name: 'Blok toevoegen', exact: true })
     .click();
-  await page.getByRole('menuitem', { name: 'Tip (callout)', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Tip', exact: true }).click();
   await save(page);
   expect(saves[0].content).toMatch(
     /Eerste zin\.\n\n:::tip\nSchrijf hier je tip\.\n:::\n\nTweede zin\.\n\nSlot\./,
@@ -413,7 +419,11 @@ test('full screen hides the app shell and keeps the toolbar on top', async ({
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
   const header = page.getByText('Coderius Docs Beheer');
   await expect(header).toBeVisible();
-  await page.getByRole('button', { name: 'Volledig scherm', exact: true }).click();
+  const enter = async () => {
+    await page.getByRole('button', { name: 'Meer acties', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Volledig scherm', exact: true }).click();
+  };
+  await enter();
   await expect(header).toBeHidden();
   const toolbar = page.locator('.editor-session-toolbar');
   await expect(toolbar.getByRole('button', { name: 'Blok toevoegen', exact: true })).toBeVisible();
@@ -423,7 +433,7 @@ test('full screen hides the app shell and keeps the toolbar on top', async ({
     .toBeLessThan(5);
   await page.getByRole('button', { name: 'Volledig scherm sluiten', exact: true }).click();
   await expect(header).toBeVisible();
-  await page.getByRole('button', { name: 'Volledig scherm', exact: true }).click();
+  await enter();
   await expect(header).toBeHidden();
   await page.locator('body').click({ position: { x: 2, y: 400 } });
   await page.keyboard.press('Escape');
@@ -544,10 +554,15 @@ test('the editor shows what the concept check found in the open lesson', async (
       }),
   );
   await page.goto('/sites/python/edit?path=les.mdx&ref=lesson');
-  const banner = page.getByRole('alert').filter({ hasText: 'De controle van het concept meldt 1 punt' });
-  await expect(banner).toContainText("spelling: Onbekend woord: 'lusje'");
-  await expect(banner).toContainText('regel 5');
-  await expect(banner).not.toContainText('andere les');
-  await banner.getByRole('link', { name: 'Naar het concept' }).click();
-  await expect(page).toHaveURL(/\/concepten\/7$/);
+  const word = page.locator('.milkdown .suggestie', { hasText: 'lusje' });
+  await expect(word).toHaveText('lusje');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await word.click();
+  const card = page.getByRole('dialog').filter({ hasText: 'lusje' });
+  await expect(card.getByRole('button', { name: 'Negeren' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '1 suggestie', exact: true }).click();
+  const list = page.getByRole('tabpanel', { name: 'Suggesties' });
+  await expect(list).toContainText('lusje');
+  await expect(list).not.toContainText('andere les');
 });

@@ -1,145 +1,141 @@
-import { Alert, Anchor, Button, Group, Stack, Text } from '@mantine/core';
-import { IconAlertTriangle, IconCircleX } from '@tabler/icons-react';
+import { Anchor, Badge, Button, Group, List, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { type CiMelding, useConceptMeldingen, useConcepts } from '../api/git';
-import { checkLabel, meldingenVoor, sortMeldingen } from '../lib/concepts';
+import { type ConceptDetail, useConceptMeldingen } from '../api/git';
+import { problemCount, tipCount } from '../lib/suggestions/count';
+import { type TodoGroup, type TodoItem, todoGroups } from '../lib/meldingen';
 
-const MAX_WARNINGS = 5;
+const MAX_SUGGESTIONS = 5;
 
-export function editorLink(melding: CiMelding, branch: string): string | null {
-  if (!melding.file) return null;
-  const { site, scope, path } = melding.file;
-  return `/sites/${site}/edit?${new URLSearchParams({ path, ref: branch, scope })}`;
-}
-
-export function MeldingRegel({ melding, branch }: { melding: CiMelding; branch?: string }) {
-  const link = branch ? editorLink(melding, branch) : null;
-  const error = melding.level === 'error';
+function Item({ item, page }: { item: TodoItem; page: string }) {
+  const title = (
+    <>
+      {item.title}
+      {item.line ? ` (regel ${item.line})` : ''}
+    </>
+  );
   return (
-    <Group gap="xs" wrap="nowrap" align="flex-start">
-      {error ? (
-        <IconCircleX size={16} color="var(--mantine-color-red-6)" style={{ flexShrink: 0, marginTop: 2 }} />
-      ) : (
-        <IconAlertTriangle size={16} color="var(--mantine-color-yellow-7)" style={{ flexShrink: 0, marginTop: 2 }} />
-      )}
-      <div style={{ minWidth: 0 }}>
-        <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-          {melding.title && <b>{melding.title}: </b>}
-          {melding.message}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {checkLabel(melding.check)}
-          {melding.file && (
-            <>
-              {' · '}
-              {link ? (
-                <Anchor component={Link} to={link} size="xs">
-                  {melding.file.path}
-                </Anchor>
-              ) : (
-                melding.file.path
-              )}
-            </>
-          )}
-          {melding.line ? `, regel ${melding.line}` : ''}
-        </Text>
-      </div>
-    </Group>
+    <List.Item style={{ overflowWrap: 'anywhere' }}>
+      <Group gap={6} align="center">
+        {item.blocking && (
+          <Badge color="red.9" variant="filled" size="sm">
+            Eerst oplossen
+          </Badge>
+        )}
+        {item.link ? (
+          <Anchor
+            component={Link}
+            to={item.link}
+            size="sm"
+            fw={500}
+            aria-label={`${item.title}${item.line ? `, regel ${item.line}` : ''} in ${page} bekijken`}
+          >
+            {title}
+          </Anchor>
+        ) : (
+          <Text size="sm" fw={500}>
+            {title}
+          </Text>
+        )}
+      </Group>
+      <Text size="sm" c="dimmed">
+        {item.message}
+      </Text>
+    </List.Item>
   );
 }
 
-/** What the check found, for the concept page: errors first, warnings folded. */
-export function CiMeldingen({
-  number,
-  headSha,
-  branch,
-  enabled,
-}: {
-  number: number;
-  headSha: string;
-  branch: string;
-  enabled: boolean;
-}) {
-  const { data, isLoading, error } = useConceptMeldingen(enabled ? number : undefined, headSha);
-  const [allWarnings, setAllWarnings] = useState(false);
-  if (!enabled || isLoading) return null;
-  if (error)
+function Page({ group }: { group: TodoGroup }) {
+  const [all, setAll] = useState(false);
+  const blockers = group.items.filter((item) => item.blocking);
+  const suggestions = group.items.filter((item) => !item.blocking);
+  const shown = [...blockers, ...(all ? suggestions : suggestions.slice(0, MAX_SUGGESTIONS))];
+  return (
+    <section aria-label={group.title}>
+      <Group gap="xs" align="baseline">
+        <Title order={6}>
+          {group.link ? (
+            <Anchor component={Link} to={group.link} inherit>
+              {group.title}
+            </Anchor>
+          ) : (
+            group.title
+          )}
+        </Title>
+        {group.detail && (
+          <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+            {group.detail}
+          </Text>
+        )}
+      </Group>
+      <List spacing="xs" mt={6} size="sm" listStyleType="disc">
+        {shown.map((item, index) => (
+          <Item key={index} item={item} page={group.title} />
+        ))}
+      </List>
+      {suggestions.length > MAX_SUGGESTIONS && (
+        <Button variant="subtle" size="compact-xs" mt={4} onClick={() => setAll((v) => !v)}>
+          {all ? 'Minder tonen' : `Alle ${tipCount(suggestions.length)} tonen`}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function summary(blockers: number, suggestions: number): string {
+  const tips = `${tipCount(suggestions)} ${suggestions === 1 ? 'houdt' : 'houden'} publiceren niet tegen.`;
+  if (!blockers) return tips;
+  const first = `Los eerst ${problemCount(blockers)} op om te kunnen publiceren.`;
+  return suggestions ? `${first} ${tips}` : first;
+}
+
+/** The to-do list of a concept: what the check found, per page, blockers first. */
+export function CiMeldingen({ concept }: { concept: ConceptDetail }) {
+  const started = concept.checks.length > 0;
+  const enabled = concept.checks.some((check) => check.status === 'completed');
+  const running = concept.checks.some((check) => check.status !== 'completed');
+  const { data, isLoading, error, refetch } = useConceptMeldingen(
+    enabled ? concept.number : undefined,
+    concept.head_sha,
+  );
+  if (enabled && isLoading)
     return (
-      <Text size="sm" c="dimmed" mt="sm">
-        De meldingen van de controle konden niet worden geladen.
+      <Text size="sm" c="dimmed">
+        De uitkomst van de controle wordt geladen…
       </Text>
     );
-  const meldingen = sortMeldingen(data?.meldingen ?? []);
-  if (meldingen.length === 0) return null;
-  const errors = meldingen.filter((m) => m.level === 'error');
-  const warnings = meldingen.filter((m) => m.level !== 'error');
-  const shownWarnings = allWarnings ? warnings : warnings.slice(0, MAX_WARNINGS);
+  const groups = todoGroups(data?.meldingen ?? [], concept.branch, concept.publish_blocked);
+  const items = groups.flatMap((group) => group.items);
+  const blockers = items.filter((item) => item.blocking).length;
   return (
-    <Stack gap="sm" mt="md" aria-label="Meldingen van de controle">
-      {errors.length > 0 && (
-        <Alert color="red" title={`${errors.length} ${errors.length === 1 ? 'probleem houdt' : 'problemen houden'} publiceren tegen`}>
-          <Stack gap="xs">
-            {errors.map((m, i) => (
-              <MeldingRegel key={i} melding={m} branch={branch} />
-            ))}
-          </Stack>
-        </Alert>
+    <Stack gap="md">
+      {items.length > 0 ? (
+        <Text size="sm">{summary(blockers, items.length - blockers)}</Text>
+      ) : (
+        !error && (
+          <Text size="sm" c="dimmed">
+            {!started
+              ? 'De controle is nog niet gestart.'
+              : running
+                ? 'De controle loopt nog. Vindt hij iets, dan staat het hier.'
+                : 'De controle vond niets om aan te passen.'}
+          </Text>
+        )
       )}
-      {warnings.length > 0 && (
-        <Alert color="yellow" title={`${warnings.length} ${warnings.length === 1 ? 'waarschuwing' : 'waarschuwingen'}`}>
-          <Stack gap="xs">
-            <Text size="xs">Deze houden publiceren niet tegen, maar kijk ze even na.</Text>
-            {shownWarnings.map((m, i) => (
-              <MeldingRegel key={i} melding={m} branch={branch} />
-            ))}
-            {warnings.length > MAX_WARNINGS && (
-              <Button variant="subtle" size="xs" onClick={() => setAllWarnings((v) => !v)} w="fit-content">
-                {allWarnings ? 'Minder tonen' : `Alle ${warnings.length} tonen`}
-              </Button>
-            )}
-          </Stack>
-        </Alert>
+      {error && (
+        <Group gap="xs">
+          <Text size="sm" c="dimmed">
+            De meldingen van de controle konden niet worden geladen.
+          </Text>
+          <Button size="compact-xs" variant="subtle" onClick={() => void refetch()}>
+            Opnieuw proberen
+          </Button>
+        </Group>
       )}
+      {groups.map((group) => (
+        <Page key={group.key} group={group} />
+      ))}
     </Stack>
-  );
-}
-
-/** In the editor: what the check of this concept found in the open file. */
-export function FileMeldingen({
-  site,
-  scope,
-  path,
-  branch,
-}: {
-  site: string;
-  scope: string;
-  path: string;
-  branch: string;
-}) {
-  const { data: concepts } = useConcepts('open', false);
-  const concept = branch === 'main' ? undefined : concepts?.find((c) => c.branch === branch);
-  const { data } = useConceptMeldingen(concept?.number, concept?.head_sha);
-  const meldingen = meldingenVoor(data?.meldingen ?? [], site, scope, path);
-  if (!concept || meldingen.length === 0) return null;
-  const errors = meldingen.some((m) => m.level === 'error');
-  return (
-    <Alert
-      color={errors ? 'red' : 'yellow'}
-      title={`De controle van het concept meldt ${meldingen.length} ${meldingen.length === 1 ? 'punt' : 'punten'} in dit bestand`}
-    >
-      <Stack gap="xs">
-        {meldingen.map((m, i) => (
-          <MeldingRegel key={i} melding={m} />
-        ))}
-        <Text size="xs" c="dimmed">
-          Na opslaan controleert het concept opnieuw.{' '}
-          <Anchor component={Link} to={`/concepten/${concept.number}`} size="xs">
-            Naar het concept
-          </Anchor>
-        </Text>
-      </Stack>
-    </Alert>
   );
 }

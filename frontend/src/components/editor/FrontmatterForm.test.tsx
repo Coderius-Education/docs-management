@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
 import { describe, expect, it } from 'vitest';
-import { FrontmatterForm } from './FrontmatterForm';
+import { FrontmatterForm, settingErrors, settingLabel } from './FrontmatterForm';
 import { joinFrontmatter, splitFrontmatter } from '../../lib/frontmatter';
-import { parsePropertyYaml } from '../../lib/authoring/properties';
+import { parsePropertyYaml, propertySchema } from '../../lib/authoring/properties';
 
 describe('property controls', () => {
   it('starts the advanced editor with original comments and preserves them in authored edits', () => {
@@ -54,7 +54,7 @@ describe('property controls', () => {
       </MantineProvider>,
     );
     for (const text of [
-      'Basisgegevens',
+      'Adres van de pagina',
       'Menu en navigatie',
       'Weergave',
       'Publicatie en SEO',
@@ -78,5 +78,27 @@ describe('property controls', () => {
     expect(html).toContain('CSS-klasse van pagina');
     expect(html).not.toContain('Naam in menu');
     expect(html).toContain('Laatste wijziging');
+  });
+  it('puts the common settings first and YAML last', () => {
+    const html = renderToStaticMarkup(
+      <MantineProvider>
+        <FrontmatterForm value={{}} onChange={() => {}} />
+      </MantineProvider>,
+    );
+    const order = [...html.matchAll(/data-setting="(\w+)"/g)].map(([, key]) => key);
+    expect(order.slice(0, 4)).toEqual([
+      'title',
+      'sidebar_label',
+      'sidebar_position',
+      'description',
+    ]);
+    expect(order.at(-1)).toBe('yaml');
+    expect(new Set(order).size).toBe(order.length);
+    expect(order).toHaveLength(propertySchema('docs').length + 1);
+  });
+  it('reports an unreadable draft with its line and names the field', () => {
+    expect(settingErrors({}, 'docs', { yaml: 'a: 1\nb: [' }).yaml).toMatch(/regel \d/);
+    expect(settingErrors({}, 'docs', { yaml: '- a' }).yaml).toContain('YAML-object');
+    expect(settingLabel('last_update.author', 'docs')).toBe('Laatste wijziging');
   });
 });

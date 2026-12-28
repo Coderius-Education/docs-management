@@ -19,26 +19,25 @@ import { useNavigate } from 'react-router';
 import {
   type Concept,
   type ConflictChoice,
-  type SaveConflict,
   newSiteBranch,
   useConcepts,
   useCreateConcept,
   useSavePage,
 } from '../api/git';
-import { ApiError } from '../api/client';
 import type { ContentScope } from '../api/types';
 import { applyChoices } from '../lib/concepts';
 import { diffStats } from '../lib/diffStats';
+import {
+  defaultSaveMessage,
+  savedContent,
+  saveFailure,
+  type SavedPage,
+  type SaveFailure,
+} from '../lib/pageSave';
 import { allChosen, ConflictResolver } from './ConflictResolver';
 import { DiffView } from './DiffView';
 
-export interface SavedPage {
-  content: string;
-  branch: string;
-  sha: string;
-  /** The server merged in someone else's save: `content` replaces the editor text. */
-  merged?: boolean;
-}
+export type { SavedPage };
 
 const NEW = '__nieuw__';
 
@@ -67,6 +66,7 @@ export function SaveModal({
   warning,
   submitLabel = 'Concept opslaan',
   submitColor,
+  failure,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -96,6 +96,8 @@ export function SaveModal({
   warning?: ReactNode;
   submitLabel?: string;
   submitColor?: string;
+  /** A save without the dialog that failed: the dialog opens where it stopped. */
+  failure?: SaveFailure;
 }) {
   const navigate = useNavigate();
   const { data: concepts } = useConcepts('open', false);
@@ -112,14 +114,12 @@ export function SaveModal({
   }, [unmerged, selection]);
   const [conceptTitle, setConceptTitle] = useState('');
   const [message, setMessage] = useState(
-    defaultMessage ?? `Lesmateriaal bijwerken: ${path}`,
+    defaultMessage ?? defaultSaveMessage(path),
   );
   const [saving, setSaving] = useState(false);
   const [savedTo, setSavedTo] = useState<Concept | null>(null);
-  const [error, setError] = useState('');
-  const [conflict, setConflict] = useState<
-    (SaveConflict & { branch: string; mine: string }) | null
-  >(null);
+  const [error, setError] = useState(failure?.message ?? '');
+  const [conflict, setConflict] = useState(failure?.conflict ?? null);
   const [choices, setChoices] = useState<Record<string, ConflictChoice>>({});
   // A concept created in this dialog is reused when saving again after an error.
   const created = useRef<Concept | null>(null);
@@ -201,14 +201,13 @@ export function SaveModal({
       sha: pageSha,
       base_text: baseText,
     });
-    return {
-      content: result.merged && result.content !== undefined ? result.content : snapshot,
-      sha: result.content_sha,
-      merged: !!result.merged,
-    };
+    return savedContent(result, snapshot);
   }
 
-  function finish(branch: string, saved: { content: string; sha: string; merged: boolean }) {
+  function finish(
+    branch: string,
+    saved: { content: string; sha: string; merged: boolean; sent: string },
+  ) {
     onSaved({ branch, ...saved });
     setSavedTo(
       conceptFor(branch) ?? {
@@ -234,22 +233,14 @@ export function SaveModal({
     try {
       branch = await targetBranch();
       // Send the loaded text along, so a parallel save can be merged for us.
-      finish(branch, await write(branch, snapshot, sha, sha ? originalContent : null));
+      const written = await write(branch, snapshot, sha, sha ? originalContent : null);
+      finish(branch, { ...written, sent: snapshot });
     } catch (err) {
-      const detail =
-        err instanceof ApiError
-          ? (err.detail as { conflict?: SaveConflict } | undefined)
-          : undefined;
-      if (err instanceof ApiError && err.status === 409 && detail?.conflict) {
-        setConflict({ ...detail.conflict, branch, mine: snapshot });
+      const failed = saveFailure(err, branch, snapshot);
+      if (failed.conflict) {
+        setConflict(failed.conflict);
         setChoices({});
-      } else {
-        setError(
-          err instanceof ApiError && err.status === 409
-            ? 'Deze pagina is op de server gewijzigd. Je eigen tekst blijft bewaard. Vergelijk de nieuwste versie voordat je opnieuw opslaat.'
-            : String(err),
-        );
-      }
+      } else setError(failed.message ?? '');
     } finally {
       setSaving(false);
     }
@@ -269,7 +260,7 @@ export function SaveModal({
         conflict.current_content,
       );
       setConflict(null);
-      finish(conflict.branch, { ...saved, merged: true });
+      finish(conflict.branch, { ...saved, merged: true, sent: conflict.mine });
     } catch (err) {
       setError(String(err));
     } finally {

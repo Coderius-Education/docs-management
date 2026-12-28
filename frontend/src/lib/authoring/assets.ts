@@ -1,5 +1,5 @@
-import { parseTree, type LessonNode } from './syntax';
-import { sectionBindings } from './homepage';
+import { parseTree, range, type LessonNode, type Range } from './syntax';
+import { sectionBindings, sectionModule } from './homepage';
 import { attributes, literal } from './components';
 export interface AssetContext {
   scope?: 'docs' | 'pages' | 'homepage' | 'metadata';
@@ -71,11 +71,20 @@ export function resolveAsset(
   return undefined;
 }
 
+export interface ImageProblem extends Range {
+  url: string;
+}
+
 export function imageProblems(source: string): string[] {
+  return findImageProblems(source).map((problem) => problem.url);
+}
+
+/** The same images with their place; `parsed` saves parsing the source again. */
+export function findImageProblems(source: string, parsed?: LessonNode): ImageProblem[] {
   try {
-    const tree = parseTree(source);
-    const bindings = sectionBindings(source);
-    const issues: string[] = [];
+    const tree = parsed ?? parseTree(source);
+    const bindings = source.includes(sectionModule) ? sectionBindings(source) : {};
+    const issues: ImageProblem[] = [];
     const definitions = new Map(
       (tree.children ?? [])
         .filter((n) => n.type === 'definition')
@@ -97,7 +106,8 @@ export function imageProblems(source: string): string[] {
               ? literal(value.value)
               : undefined;
       }
-      if (typeof url === 'string' && !persistentImage(url)) issues.push(url);
+      if (typeof url === 'string' && !persistentImage(url))
+        issues.push({ url, ...range(node) });
       node.children?.forEach(visit);
     }
     visit(tree);

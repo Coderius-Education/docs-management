@@ -8,39 +8,209 @@
 }
 .lesson-editor .milkdown .ProseMirror {
   padding: 14px 34px;
-  min-height: 80px;
+  min-height: 48px;
+}
+.lesson-editor-nested .milkdown .ProseMirror {
+  min-height: 40px;
+  padding-block: 4px;
 }
 .lesson-editor .milkdown .ProseMirror h1 {
   font-size: 2rem;
 }
+.lesson-editor .milkdown .ProseMirror h2 {
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.lesson-editor .milkdown .ProseMirror h3 {
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+.lesson-editor .milkdown .ProseMirror :is(h4, h5, h6) {
+  font-size: 1.1rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
 .lesson-editor .milkdown .ProseMirror p {
   margin: 0.65em 0;
 }
+
 .lesson-block {
-  border-left: 3px solid var(--mantine-color-blue-5);
+  --block-color: var(--mantine-color-gray-5);
+  position: relative;
+  padding: 10px 12px;
+  border-left: 3px solid var(--block-color);
+  border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
 }
 .lesson-block-tip {
-  border-left-color: var(--mantine-color-green-6);
+  --block-color: var(--mantine-color-green-6);
 }
-.lesson-editor-nested {
-  padding-top: 4px;
+.lesson-block-info,
+.lesson-block-note,
+.lesson-block-component {
+  --block-color: var(--mantine-color-blue-5);
 }
-.editor-workspace {
+.lesson-block-warning,
+.lesson-block-caution,
+.lesson-block-danger {
+  --block-color: var(--mantine-color-yellow-6);
+}
+.lesson-block-title {
+  display: flex;
+  gap: 8px;
+}
+.lesson-block-title > :last-child {
+  flex: 1;
+}
+.lesson-block-bar {
+  position: absolute;
+  top: -16px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+.lesson-add {
+  line-height: 1;
+}
+/* Transparent instead of hidden, so the keyboard can still reach the buttons. */
+.lesson-block-bar,
+.lesson-add {
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.lesson-block-bar:focus-within,
+.lesson-block:hover:not(:has(.lesson-block:hover)) > .lesson-block-bar,
+.lesson-block:focus-within:not(:has(.lesson-block:focus-within))
+  > .lesson-block-bar,
+.lesson-add:focus-within,
+.lesson-add:has([aria-expanded='true']),
+.lesson-editor-nested:hover > .lesson-add,
+.lesson-editor-nested:focus-within > .lesson-add {
+  opacity: 1;
+}
+@media (hover: none) {
+  .lesson-block-bar,
+  .lesson-add {
+    opacity: 1;
+  }
+  .lesson-block-bar {
+    position: static;
+    justify-content: space-between;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+}
+.folded-fields-toggle {
+  max-width: 100%;
+  border-radius: var(--mantine-radius-sm);
+}
+.block-menu {
+  max-height: min(75dvh, 660px);
+  overflow-y: auto;
+}
+
+.image-problem {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px dashed var(--mantine-color-yellow-6);
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  white-space: normal;
+}
+span.image-problem button {
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+  color: var(--mantine-color-default-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-page {
+  --editor-toolbar-height: 58px;
+  min-width: 0;
+}
+.editor-page.is-focus {
+  min-height: 100dvh;
+  padding: 0 16px 16px;
+}
+.editor-workspace.has-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 460px);
   gap: 16px;
   align-items: start;
 }
 .editor-pane {
   min-width: 0;
-  padding: 16px;
 }
-.editor-page {
-  min-width: 0;
+.editor-notice-text {
+  flex: 1 1 280px;
 }
-.editor-path {
-  overflow-wrap: anywhere;
+.editor-notice-text > svg {
+  flex-shrink: 0;
 }
+.editor-notice {
+  background: light-dark(
+    var(--mantine-color-gray-0),
+    var(--mantine-color-dark-6)
+  );
+}
+.editor-recovery {
+  border-color: var(--mantine-color-blue-5);
+}
+
+.editor-panel {
+  position: sticky;
+  top: calc(
+    var(--app-shell-header-offset, 0rem) + var(--editor-toolbar-height) + 8px
+  );
+  height: calc(
+    100dvh - var(--app-shell-header-offset, 0rem) -
+      var(--editor-toolbar-height) - 40px
+  );
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+.editor-panel-tabs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.editor-panel-head {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.editor-panel-head > :first-child {
+  flex: 1;
+}
+.editor-panel-head [role='tablist'] {
+  flex-wrap: nowrap;
+}
+.editor-panel-head [role='tab'] {
+  padding-inline: 8px;
+}
+.editor-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+
 .editor-session-toolbar {
   position: sticky;
   top: var(--app-shell-header-offset, 0rem);
@@ -48,28 +218,148 @@
   padding-block: 8px;
   background: var(--mantine-color-body);
   border-bottom: 1px solid var(--mantine-color-default-border);
+  container-type: inline-size;
 }
-.editor-page.is-focus {
-  min-height: 100dvh;
-  padding: 0 16px 16px;
+.editor-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
 }
-@media (max-width: 70em) {
-  .editor-workspace {
-    grid-template-columns: minmax(0, 1fr);
+.editor-toolbar-title {
+  flex: 1;
+  min-width: 0;
+}
+.editor-toolbar-meta {
+  min-width: 0;
+}
+.editor-save-state {
+  flex-shrink: 0;
+}
+.editor-concept {
+  flex: 0 1 auto;
+}
+.editor-path {
+  flex: 0 9 auto;
+}
+.editor-toolbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The glyph of a J sticks out left of its box and lineClamp would cut it. */
+.editor-toolbar-title h2 {
+  margin-left: -3px;
+  padding-left: 3px;
+}
+.editor-toolbar-obstacle {
+  max-width: 260px;
+}
+.editor-toolbar-save {
+  flex-shrink: 0;
+}
+.mantine-Button-root.editor-suggestions-button {
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-3));
+}
+.editor-toolbar-obstacle .mantine-Button-root {
+  color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+}
+.editor-suggestions-count {
+  display: none;
+}
+@container (min-width: 60.01rem) and (max-width: 75rem) {
+  .editor-toolbar-row:has(.editor-toolbar-obstacle) .block-menu-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .editor-preview-secondary {
+}
+@container (max-width: 60rem) {
+  .editor-toolbar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title save'
+      'obstacle save'
+      'tools tools';
+    row-gap: 4px;
+  }
+  .editor-toolbar-title {
+    grid-area: title;
+  }
+  .editor-toolbar-obstacle {
+    grid-area: obstacle;
+    max-width: none;
+    margin-left: -8px;
+  }
+  .editor-toolbar-save {
+    grid-area: save;
+  }
+  .editor-toolbar-tools {
+    grid-area: tools;
+  }
+}
+@container (max-width: 34rem) {
+  .editor-path,
+  .editor-settings-label,
+  .editor-toolbar-tools .block-menu-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .editor-toolbar-tools {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .editor-toolbar-tools .mantine-SegmentedControl-root {
+    flex: none;
+  }
+  .editor-toolbar-tools .mantine-SegmentedControl-label {
+    padding-inline: 4px;
+  }
+  .editor-toolbar-tools .mantine-Button-root {
+    padding-inline: 8px;
+  }
+  .editor-toolbar-tools .editor-suggestions-button {
+    padding-inline: 4px;
+  }
+  .editor-toolbar-tools .mantine-Button-section {
+    margin-inline: 0 2px;
+  }
+}
+/* Beside the title on one row, and on a phone, only the numbers fit. */
+@container (max-width: 52rem) or ((min-width: 60.01rem) and (max-width: 70rem)) {
+  .editor-suggestions-button .mantine-Button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .editor-suggestions-button .mantine-Button-section[data-position='left'] {
     display: none;
+  }
+  .editor-suggestions-count,
+  .editor-suggestions-count > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .editor-suggestions-count {
+    gap: 6px;
   }
 }
 @media (max-width: 36em) {
-  .editor-pane {
-    padding: 10px;
+  .editor-toolbar {
+    align-items: flex-start;
   }
   .lesson-editor .milkdown .ProseMirror {
     padding: 10px 22px;
   }
-  .editor-toolbar,
-  .editor-session-toolbar > .mantine-Group-root {
-    align-items: flex-start;
+  .lesson-block {
+    padding-inline: 8px;
   }
 }

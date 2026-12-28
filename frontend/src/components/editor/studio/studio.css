@@ -85,3 +85,104 @@
   border-color: var(--mantine-primary-color-filled);
   border-style: solid;
 }
+.studio-page {
+  container: studio / inline-size;
+  min-width: 0;
+}
+.studio-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.studio-toolbar-title {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.studio-toolbar-tools,
+.studio-toolbar-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.studio-toolbar-tools {
+  order: 1;
+}
+.studio-toolbar-save {
+  flex: 1 1 100%;
+}
+.studio-toolbar-status {
+  margin-inline: 4px auto;
+}
+.studio-toolbar-problems {
+  order: 1;
+}
+.studio-tool-label {
+  display: none;
+  margin-left: 6px;
+}
+@container studio (min-width: 560px) {
+  .studio-toolbar-title {
+    flex: 1 1 160px;
+  }
+  .studio-toolbar-save {
+    flex: 0 0 auto;
+  }
+  .studio-toolbar-problems {
+    order: 0;
+  }
+}
+/* One row from here on, so the bar can stay in view while scrolling. */
+@container studio (min-width: 940px) {
+  .studio-toolbar {
+    flex-wrap: nowrap;
+    position: sticky;
+    top: var(--app-shell-header-offset, 0rem);
+    z-index: 20;
+  }
+  .studio-toolbar-tools {
+    order: 0;
+    flex-wrap: nowrap;
+  }
+  .studio-toolbar-save {
+    flex-wrap: nowrap;
+  }
+  .studio-toolbar-status {
+    white-space: nowrap;
+  }
+}
+@container studio (min-width: 1220px) {
+  .studio-tool-label {
+    display: inline;
+  }
+}
+.studio-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid light-dark(var(--mantine-color-orange-4), var(--mantine-color-orange-8));
+  background: light-dark(var(--mantine-color-orange-0), #3a2408);
+  color: light-dark(#7a3300, #ffd8a8);
+  font: 500 13px/1.4 system-ui, sans-serif;
+  text-align: left;
+}
+/* The page can be light while the app is dark, and the other way around. */
+.course-canvas[data-theme='light'] .studio-problem,
+.vak-canvas[data-theme='light'] .studio-problem {
+  color-scheme: light;
+}
+.course-canvas[data-theme='dark'] .studio-problem,
+.vak-canvas[data-theme='dark'] .studio-problem {
+  color-scheme: dark;
+}
+.studio-problem svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}

@@ -156,7 +156,7 @@ export function Dashboard() {
                 </Button>
               )}
               </Group>
-              <Collapse in={open} id={panelId}>
+              <Collapse in={open} id={panelId} style={{ visibility: open ? undefined : 'hidden' }}>
                 <Grid>
                   {group.sites.map((site) => (
                     <Grid.Col key={site.slug} span={{ base: 12, sm: 6, lg: 3 }}>

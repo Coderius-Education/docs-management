@@ -10,12 +10,15 @@ import {
   Table,
   Tabs,
   Text,
+  ThemeIcon,
   Timeline,
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
+  IconAlertCircle,
   IconCheck,
+  IconClock,
   IconFileDiff,
   IconPackage,
   IconPencil,
@@ -45,6 +48,7 @@ import {
 } from '../api/git';
 import { allChosen, ConflictResolver } from '../components/ConflictResolver';
 import { DiffView } from '../components/DiffView';
+import { blokkerendeChecks } from '../lib/meldingen';
 import {
   checkLabel,
   conceptFileStatus,
@@ -54,10 +58,10 @@ import {
 
 type Conflicts = Extract<UpdateResult, { status: 'conflicten' }>;
 
-function checkBadge(status: string, conclusion: string | null) {
+function checkBadge(status: string, conclusion: string | null, blocking: boolean) {
   if (status !== 'completed')
     return (
-      <Badge color="yellow" variant="light">
+      <Badge color="blue" variant="light">
         bezig
       </Badge>
     );
@@ -73,11 +77,22 @@ function checkBadge(status: string, conclusion: string | null) {
         niet nodig
       </Badge>
     );
-  return (
+  return blocking ? (
     <Badge color="red" variant="light">
       mislukt
     </Badge>
+  ) : (
+    <Badge color="gray" variant="light">
+      heeft suggesties
+    </Badge>
   );
+}
+
+/** The server names jobs by their technical name; the reason shows the readable one. */
+function blockedReason(reason: string): string {
+  const failed = blokkerendeChecks(reason);
+  const shown = failed.length > 1 ? failed.filter((name) => name !== 'build') : failed;
+  return shown.length ? `Niet gelukt: ${shown.map(checkLabel).join(', ')}.` : reason;
 }
 
 const FILE_STATUS_COLOR: Record<string, string> = {
@@ -147,11 +162,10 @@ export function ConceptDetail() {
 
   if (isLoading || !concept) return <Loader />;
 
-  const additions = (files ?? []).reduce((n, f) => n + f.additions, 0);
-  const deletions = (files ?? []).reduce((n, f) => n + f.deletions, 0);
   const blocked = conflicts
     ? 'Eerst conflicten oplossen.'
     : concept.publish_blocked;
+  const failed = blokkerendeChecks(blocked).length > 0;
 
   async function handlePublish() {
     try {
@@ -227,21 +241,48 @@ export function ConceptDetail() {
           </Group>
         </Stack>
       </Modal>
-      <Group justify="space-between" align="flex-start">
-        <div>
-          <Title order={3}>{concept.title}</Title>
-          <Group gap="xs" mt={4}>
-            <Badge color={STATUS_COLOR[concept.status]} variant="light">
-              {STATUS_LABEL[concept.status]}
-            </Badge>
-            <Text size="sm" c="dimmed">
-              Concept van {concept.author_login}
-            </Text>
-          </Group>
-        </div>
-        {concept.state === 'open' && (
-          <Stack gap={4} align="flex-end">
-            <Group>
+      <div>
+        <Title order={3}>{concept.title}</Title>
+        <Group gap="xs" mt={4}>
+          <Badge color={STATUS_COLOR[concept.status]} variant="light">
+            {STATUS_LABEL[concept.status]}
+          </Badge>
+          <Text size="sm" c="dimmed">
+            Concept van {concept.author_login}
+          </Text>
+        </Group>
+      </div>
+
+      {concept.state === 'open' && (
+        <Card withBorder component="section" aria-label="Publiceren">
+          <Group justify="space-between">
+            <Group gap="sm" wrap="nowrap" style={{ flex: '1 1 260px' }}>
+              <ThemeIcon
+                variant="light"
+                color={failed ? 'red' : blocked ? 'gray' : 'green'}
+                size="lg"
+                radius="xl"
+              >
+                {failed ? (
+                  <IconAlertCircle size={18} />
+                ) : blocked ? (
+                  <IconClock size={18} />
+                ) : (
+                  <IconCheck size={18} />
+                )}
+              </ThemeIcon>
+              <div>
+                <Text fw={600}>
+                  {blocked ? 'Publiceren kan nog niet' : 'Je kunt dit concept publiceren'}
+                </Text>
+                <Text size="sm" c="dimmed" role="status">
+                  {blocked
+                    ? blockedReason(blocked)
+                    : 'De controle is gelukt en er zijn geen conflicten.'}
+                </Text>
+              </div>
+            </Group>
+            <Group gap="xs">
               <Button
                 variant="default"
                 leftSection={<IconX size={14} />}
@@ -259,14 +300,9 @@ export function ConceptDetail() {
                 Publiceren
               </Button>
             </Group>
-            {blocked && (
-              <Text size="xs" c="dimmed" role="status">
-                {blocked}
-              </Text>
-            )}
-          </Stack>
-        )}
-      </Group>
+          </Group>
+        </Card>
+      )}
 
       {concept.state === 'open' && (concept.behind_by > 0 || conflicts) && (
         <Card withBorder>
@@ -331,10 +367,7 @@ export function ConceptDetail() {
         </Tabs.List>
 
         <Tabs.Panel value="overzicht" pt="md">
-          <Overview
-            concept={concept}
-            stats={{ files: files?.length ?? 0, additions, deletions }}
-          />
+          <Overview concept={concept} />
         </Tabs.Panel>
 
         <Tabs.Panel value="bestanden" pt="md">
@@ -349,52 +382,51 @@ export function ConceptDetail() {
   );
 }
 
-function Overview({
-  concept,
-  stats,
-}: {
-  concept: ConceptData;
-  stats: { files: number; additions: number; deletions: number };
-}) {
+function Overview({ concept }: { concept: ConceptData }) {
+  const blocking = blokkerendeChecks(concept.publish_blocked);
+  const open = concept.state === 'open';
+  const [details, setDetails] = useState<string | null>(null);
+  const heading = open ? 'Nog te doen' : 'Controle';
   return (
     <Stack>
-      <Group gap="lg">
-        <Text size="sm">
-          <strong>{stats.files}</strong> bestanden
-        </Text>
-        <Text size="sm" c="green">
-          +{stats.additions}
-        </Text>
-        <Text size="sm" c="red">
-          −{stats.deletions}
-        </Text>
-      </Group>
-
-      <Card withBorder>
+      <Card withBorder component="section" aria-label={heading}>
         <Title order={5} mb="xs">
-          Controle
+          {heading}
         </Title>
-        {concept.checks.length === 0 && (
-          <Text c="dimmed" size="sm">
-            De controle is nog niet gestart.
-          </Text>
+        {open && <CiMeldingen concept={concept} />}
+        {concept.checks.length > 0 && (
+          <Accordion
+            variant="default"
+            mt="md"
+            chevronPosition="left"
+            value={details}
+            onChange={setDetails}
+          >
+            <Accordion.Item value="controle" style={{ borderBottom: 0 }}>
+              <Accordion.Control px={0}>
+                <Text size="sm">Details van de controle</Text>
+              </Accordion.Control>
+              <Accordion.Panel>
+                <Table style={{ visibility: details ? undefined : 'hidden' }}>
+                  <Table.Tbody>
+                    {concept.checks.map((check) => (
+                      <Table.Tr key={check.id || check.name}>
+                        <Table.Td>{checkLabel(check.name)}</Table.Td>
+                        <Table.Td>
+                          {checkBadge(
+                            check.status,
+                            check.conclusion,
+                            blocking.includes(check.name),
+                          )}
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Accordion.Panel>
+            </Accordion.Item>
+          </Accordion>
         )}
-        <Table>
-          <Table.Tbody>
-            {concept.checks.map((check) => (
-              <Table.Tr key={check.id || check.name}>
-                <Table.Td>{checkLabel(check.name)}</Table.Td>
-                <Table.Td>{checkBadge(check.status, check.conclusion)}</Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        <CiMeldingen
-          number={concept.number}
-          headSha={concept.head_sha}
-          branch={concept.branch}
-          enabled={concept.checks.some((check) => check.status === 'completed')}
-        />
       </Card>
 
       <Card withBorder>

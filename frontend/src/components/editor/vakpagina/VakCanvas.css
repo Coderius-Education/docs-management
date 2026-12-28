@@ -273,3 +273,10 @@
   font-size: 14px;
   margin-top: 4px;
 }
+/* The bar of the page stays above the panel. */
+.vak-paneel {
+  position: sticky;
+  top: calc(var(--app-shell-header-offset, 0rem) + 66px);
+  max-height: calc(100vh - var(--app-shell-header-offset, 0rem) - 82px);
+  overflow-y: auto;
+}

@@ -1,28 +1,33 @@
-import { ActionIcon, Box, Menu, NavLink } from '@mantine/core';
+import { ActionIcon, Box, CloseButton, Menu, NavLink, Text, TextInput } from '@mantine/core';
 import {
   IconArrowsMove,
   IconDots,
   IconFileText,
   IconFolder,
+  IconSearch,
   IconSettings,
   IconTrash,
 } from '@tabler/icons-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { TreeItem } from '../api/types';
 import type { FileAction } from './FileActionModal';
 import { friendlyName } from '../lib/authoring/folders';
+import { closedStyles } from '../lib/closedStyles';
+import { buildTree, filterTree, isTreeFile, type TreeNode } from '../lib/pageTree';
 
 type OnAction = (action: FileAction) => void;
 
 function ActionsMenu({
   node,
   onAction,
+  onSettings,
   canMove,
   right,
 }: {
   node: TreeNode;
-  onAction: OnAction;
+  onAction?: OnAction;
+  onSettings?: () => void;
   canMove: boolean;
   right: number;
 }) {
@@ -35,13 +40,19 @@ function ActionsMenu({
           top={5}
           right={right}
           variant="subtle"
+          color="gray"
           aria-label={`Acties ${friendlyName(node.name)}`}
         >
           <IconDots size={15} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        {canMove && (
+        {onSettings && (
+          <Menu.Item leftSection={<IconSettings size={14} />} onClick={onSettings}>
+            Mapinstellingen
+          </Menu.Item>
+        )}
+        {onAction && canMove && (
           <Menu.Item
             leftSection={<IconArrowsMove size={14} />}
             onClick={() => onAction({ type: 'move', target })}
@@ -49,70 +60,54 @@ function ActionsMenu({
             Hernoemen of verplaatsen
           </Menu.Item>
         )}
-        <Menu.Item
-          color="red"
-          leftSection={<IconTrash size={14} />}
-          onClick={() => onAction({ type: 'delete', target })}
-        >
-          Verwijderen
-        </Menu.Item>
+        {onAction && (
+          <Menu.Item
+            color="red"
+            leftSection={<IconTrash size={14} />}
+            onClick={() => onAction({ type: 'delete', target })}
+          >
+            Verwijderen
+          </Menu.Item>
+        )}
       </Menu.Dropdown>
     </Menu>
   );
 }
 
-interface TreeNode {
-  name: string;
-  path: string;
-  children: TreeNode[];
-  isFile: boolean;
-}
-
-function buildTree(items: TreeItem[]): TreeNode[] {
-  const root: TreeNode = { name: '', path: '', children: [], isFile: false };
-  const dirs = new Map<string, TreeNode>([['', root]]);
-
-  for (const item of [...items].sort((a, b) => a.path.localeCompare(b.path))) {
-    const parts = item.path.split('/');
-    const name = parts[parts.length - 1];
-    const parentPath = parts.slice(0, -1).join('/');
-    const parent = dirs.get(parentPath) ?? root;
-    const node: TreeNode = {
-      name,
-      path: item.path,
-      children: [],
-      isFile: item.type === 'blob',
-    };
-    parent.children.push(node);
-    if (item.type === 'tree') dirs.set(item.path, node);
-  }
-  return root.children;
-}
-
-function TreeNodeView({
-  node,
-  selected,
-  onSelect,
-  metadata = false,
-  selectedFolder,
-  onFolderSelect,
-  onFolderSettings,
-  onAction,
-}: {
-  node: TreeNode;
+interface TreeProps {
   selected: string | null;
   onSelect: (path: string) => void;
+  /** Double click, or Enter on the page that is already selected. */
+  onOpen?: (path: string) => void;
   metadata?: boolean;
   selectedFolder?: string;
   onFolderSelect?: (path: string) => void;
   onFolderSettings?: (path: string) => void;
   onAction?: OnAction;
+}
+
+function TreeNodeView({
+  node,
+  isOpen,
+  onToggle,
+  ...props
+}: TreeProps & {
+  node: TreeNode;
+  isOpen: (path: string) => boolean;
+  onToggle: (path: string) => void;
 }) {
+  const {
+    selected,
+    onSelect,
+    onOpen,
+    metadata = false,
+    selectedFolder,
+    onFolderSelect,
+    onFolderSettings,
+    onAction,
+  } = props;
   if (node.isFile) {
-    const isDoc = metadata
-      ? /\.(json|ya?ml)$/.test(node.name)
-      : /\.(md|mdx)$/.test(node.name);
-    if (!isDoc) return null;
+    if (!isTreeFile(node.name, metadata)) return null;
     return (
       <Box pos="relative">
         <NavLink
@@ -122,7 +117,15 @@ function TreeNodeView({
           title={node.path}
           leftSection={<IconFileText size={14} />}
           active={selected === node.path}
+          aria-current={selected === node.path || undefined}
           onClick={() => onSelect(node.path)}
+          onDoubleClick={() => onOpen?.(node.path)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && selected === node.path && onOpen) {
+              event.preventDefault();
+              onOpen(node.path);
+            }
+          }}
           styles={{ label: { paddingRight: onAction ? 26 : 0 } }}
         />
         {onAction && (
@@ -132,6 +135,7 @@ function TreeNodeView({
     );
   }
   const folderActions = metadata ? undefined : onAction;
+  const hasMenu = !!(folderActions || onFolderSettings);
   return (
     <Box pos="relative">
       <NavLink
@@ -144,86 +148,93 @@ function TreeNodeView({
         childrenOffset={16}
         active={selectedFolder === node.path}
         onClick={() => onFolderSelect?.(node.path)}
-        defaultOpened
-        styles={{
-          label: {
-            paddingRight: (onFolderSettings ? 26 : 0) + (folderActions ? 26 : 0),
-          },
-        }}
+        opened={isOpen(node.path)}
+        onChange={() => onToggle(node.path)}
+        aria-expanded={node.children.length ? isOpen(node.path) : undefined}
+        styles={{ ...closedStyles(isOpen(node.path)), label: { paddingRight: hasMenu ? 26 : 0 } }}
       >
         {node.children.map((child) => (
           <TreeNodeView
             key={child.path}
             node={child}
-            selected={selected}
-            onSelect={onSelect}
-            metadata={metadata}
-            selectedFolder={selectedFolder}
-            onFolderSelect={onFolderSelect}
-            onFolderSettings={onFolderSettings}
-            onAction={onAction}
+            isOpen={isOpen}
+            onToggle={onToggle}
+            {...props}
           />
         ))}
       </NavLink>
-      {folderActions && (
+      {hasMenu && (
         <ActionsMenu
           node={node}
           onAction={folderActions}
+          onSettings={onFolderSettings && (() => onFolderSettings(node.path))}
           canMove
-          right={onFolderSettings ? 54 : 28}
-        />
-      )}
-      {onFolderSettings && (
-        <ActionIcon
-          pos="absolute"
-          top={5}
           right={28}
-          variant="subtle"
-          aria-label={`Mapinstellingen ${friendlyName(node.name)}`}
-          onClick={() => onFolderSettings(node.path)}
-        >
-          <IconSettings size={15} />
-        </ActionIcon>
+        />
       )}
     </Box>
   );
 }
 
-export function PageTree({
-  items,
-  selected,
-  onSelect,
-  metadata = false,
-  selectedFolder,
-  onFolderSelect,
-  onFolderSettings,
-  onAction,
-}: {
-  items: TreeItem[];
-  selected: string | null;
-  onSelect: (path: string) => void;
-  metadata?: boolean;
-  selectedFolder?: string;
-  onFolderSelect?: (path: string) => void;
-  onFolderSettings?: (path: string) => void;
-  onAction?: OnAction;
-}) {
+export function PageTree({ items, query = '', ...props }: TreeProps & { items: TreeItem[]; query?: string }) {
+  const { metadata = false } = props;
   const tree = useMemo(() => buildTree(items), [items]);
+  const shown = useMemo(() => filterTree(tree, query, metadata), [tree, query, metadata]);
+  const [closed, setClosed] = useState<string[]>([]);
+  const filtering = query.trim() !== '';
+  if (filtering && shown.length === 0)
+    return (
+      <Text size="sm" c="dimmed" p="xs" role="status">
+        Niets gevonden voor “{query.trim()}”.
+      </Text>
+    );
   return (
     <>
-      {tree.map((node) => (
+      {shown.map((node) => (
         <TreeNodeView
           key={node.path}
           node={node}
-          selected={selected}
-          onSelect={onSelect}
-          metadata={metadata}
-          selectedFolder={selectedFolder}
-          onFolderSelect={onFolderSelect}
-          onFolderSettings={onFolderSettings}
-          onAction={onAction}
+          // A match inside a closed folder must be visible; the closed state comes back afterwards.
+          isOpen={(path) => filtering || !closed.includes(path)}
+          onToggle={(path) =>
+            !filtering &&
+            setClosed((all) =>
+              all.includes(path) ? all.filter((p) => p !== path) : [...all, path],
+            )
+          }
+          {...props}
         />
       ))}
     </>
+  );
+}
+
+export function TreeFilter({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}) {
+  return (
+    <TextInput
+      size="xs"
+      mb="xs"
+      aria-label={label}
+      placeholder={`${label}…`}
+      leftSection={<IconSearch size={14} />}
+      value={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onChange('');
+      }}
+      rightSection={
+        value && (
+          <CloseButton size="xs" aria-label="Filter wissen" onClick={() => onChange('')} />
+        )
+      }
+    />
   );
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockConcepts } from './studio-mock';
+import { saveInConcept } from './editor-helpers';
 
 async function mockCreation(page: Page, conflict = false) {
   const saves: Record<string, any>[] = [];
@@ -109,11 +110,7 @@ test('nested folder is persisted and its draft branch and location carry into a 
   await expect(page).toHaveURL(
     /path=01-basis%2F02-verdieping%2Feen-stap-verder%2F01-samen-oefenen.mdx/,
   );
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'Concept opslaan', exact: true })
-    .click();
-  await expect(page.getByText('het voorbeeld wordt gebouwd')).toBeVisible();
+  await saveInConcept(page);
   expect(saves[1]).toMatchObject({
     branch: 'concept/python-1',
     scope: 'docs',
@@ -127,9 +124,8 @@ test('folder settings open the existing YAML metadata file without replacing its
 }) => {
   await mockCreation(page);
   await page.goto('/sites/python?ref=lesson');
-  await page
-    .getByRole('button', { name: 'Mapinstellingen Basis', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Acties Basis', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mapinstellingen' }).click();
   await expect(page).toHaveURL(
     /metadata\?path=01-basis%2F_category_.yaml&ref=lesson&scope=metadata$/,
   );

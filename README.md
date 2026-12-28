@@ -122,8 +122,21 @@ Het schema wordt bij het opstarten aangemaakt (idempotent); ontbrekende kolommen
 
 De editor opent lesmateriaal in **Bewerken**. Gewone Markdown, callouts en
 uitklapbare tips/oplossingen kunnen visueel worden aangepast. **Blok toevoegen**
-voegt een onderdeel bij het actieve tekstblok in. De velden voor menuvolgorde,
-menunaam en beschrijving bewaren onbekende pagina-instellingen.
+voegt een onderdeel bij het actieve tekstblok in; de blokken staan in groepen
+(Tekst, Code, Uitleg en tips, Media, Oefeningen).
+
+De werkbalk toont de titel van de les, of alles is opgeslagen en in welk concept
+je werkt. Zeldzame acties (opslaan met omschrijving, cursusvoorbeeld, volledig
+scherm) staan onder **Meer acties** (`…`). **Instellingen** opent het zijpaneel
+met de tabbladen Instellingen, Suggesties en Voorbeeld. Het paneel begint dicht, onthoudt of
+het open stond en is op een telefoon een schermvullende lade.
+
+In het tabblad Instellingen staan titel, naam in menu, volgorde en beschrijving
+bovenaan, de rest onder kopjes en YAML als laatste. Het zoekveld zoekt in namen
+en uitleg van alle instellingen. Onbekende pagina-instellingen blijven bewaard.
+
+Kan de pagina niet worden opgeslagen, dan staat de reden naast **Opslaan**; een
+klik brengt je naar het veld, de afbeelding of de regel in de broncode.
 
 Ondersteunde interactieve onderdelen hebben formulieren:
 
@@ -131,15 +144,17 @@ Ondersteunde interactieve onderdelen hebben formulieren:
 - Algorithms: `PyRunner` (code, bewerkbaarheid, aantal regels en pakketten).
 - Play: `TryButton` (code en uitvoermodus).
 
-Imports worden bij invoegen automatisch gekoppeld. Andere MDX-componenten en
-expressies blijven als bronblokken behouden, ook wanneer je omliggende tekst
-bewerkt. **Bron bewerken** opent één blok; **Broncode** toont het volledige
+Imports worden bij invoegen automatisch gekoppeld en zijn alleen in **Broncode**
+te zien. Andere MDX-componenten en expressies blijven als bronblokken behouden,
+ook wanneer je omliggende tekst bewerkt. De naam van een blok en **Bron bewerken**
+verschijnen als je het blok aanwijst of er met het toetsenbord in komt; op een
+aanraakscherm staan ze er altijd. **Bron bewerken** opent één blok; **Broncode** toont het volledige
 bestand inclusief pagina-instellingen. Ongeldige MDX of YAML blijft beschikbaar
 voor herstel in de bronweergave.
 
 **Voorbeeld** is een statisch inhoudsvoorbeeld: code wordt hier niet uitgevoerd.
 Het toont callouts, tips, tabellen en ondersteunde componentconfiguraties. Via
-**Cursusvoorbeeld** open je een bestaande branch-build in een apart tabblad.
+**Meer acties → Cursusvoorbeeld** open je een bestaande branch-build in een apart tabblad.
 Afbeeldingen met openbare URLs of `/img/...` / `@site/static/...` worden waar
 mogelijk tegen de betreffende site of branch-preview opgelost. Relatieve PNG-,
 JPEG-, GIF- en WebP-afbeeldingen worden rechtstreeks uit de gekozen GitHub-branch
@@ -154,16 +169,88 @@ bestand onder dezelfde naam maakt geen extra commit. Vanuit de gepubliceerde ver
 automatisch een concept. Uploaden bewaart de afbeelding meteen; **sla daarna
 ook de les op** om de verwijzing te bewaren. Verwijderen uit de les verwijdert het
 gecommitte bestand niet automatisch. Tijdelijke `blob:`- en `data:`-afbeeldingen
-blijven geblokkeerd bij opslaan.
+blijven geblokkeerd bij opslaan; op die plek in de tekst kun je ze vervangen of
+verwijderen.
+
+### Met het toetsenbord uit de tekst
+
+`Tab` verlaat gewone tekst. In een lijst springt `Tab` in, in een tabel gaat het
+naar de volgende cel en in code voegt het een inspringing toe. Druk daar eerst op
+`Escape`; de volgende `Tab` of `Shift` + `Tab` verlaat dan de tekst (in code binnen
+twee seconden).
+
+### Suggesties in de tekst
+
+De editor kijkt de pagina na terwijl je typt en zet een dunne streep onder tekst
+waar iets over te zeggen is. Klik erop, of druk op `Ctrl` + `.` met de cursor in
+de tekst, voor de uitleg, een verbetering en **Negeren**. De teller in de werkbalk
+opent de hele lijst in het zijpaneel; een klik op een punt brengt je naar de tekst of
+de instelling. Een golvende streep betekent dat opslaan of publiceren er
+echt op vastloopt; stijl en spelling houden nooit iets tegen.
+
+| Controle | Waar |
+| --- | --- |
+| Schrijfstijl (`packages/shared/stijl.js` uit de docs-repo) | in de browser, web worker |
+| Spelling (woordenlijsten en patronen van `cspell.json` uit de docs-repo) | in de browser, web worker; de woordenboeken (circa 1,3 MB) laden pas bij het openen van een pagina |
+| Links naar pagina's en kopjes | in de browser, tegen de laatste gepubliceerde builds |
+| MDX, YAML, pagina-instellingen, afbeeldingsadressen | in de browser |
+| Al het andere (codeblokken, builds) | CI van het concept; de meldingen komen als suggestie in de tekst |
+
+- Een pagina die nieuw is in een concept staat niet in de linkindex. Zo'n link heet
+  daarom "nog niet te controleren" en nooit kapot.
+- Een CI-melding hoort bij de versie die is gecontroleerd en schuift mee met wat je
+  typt. Is de tekst zelf gewijzigd, dan verdwijnt ze (stijl en spelling) of staat ze
+  in de lijst als melding uit de vorige controle.
+- **Negeren** geldt voor deze gebruiker, pagina en tekst, en staat in deze browser.
+  Een genegeerd woord geldt voor de hele pagina.
+- Een afbeelding die niet bewaard kan worden en een instelling die niet klopt, staan
+  op hun eigen plek uitgelegd en krijgen daar geen streep.
+- `&regel=<n>` achter het adres van de editor opent de suggestie op die regel. Hoort
+  de regel bij een instelling, dan gaat het zijpaneel open; is hij alleen in de
+  broncode te zien (een import, of een pagina die niet te lezen is), dan **Broncode**.
+
+De regels en de woordenlijst zijn een kopie uit de docs-repo; wijzig ze daar. De
+herkomst staat in `frontend/src/lib/suggestions/docs/herkomst.json`.
+
+```bash
+cd frontend
+npm run docs-regels             # kopie vernieuwen, uit ../../docs of DOCS_REPO
+npm run docs-regels -- --check  # faalt als de docs-repo verder is
+```
+
+De spelling is niet cspell zelf, want dat heeft Node nodig. Gemeten op 181 lessen
+met ingebrachte tikfouten vindt de editor 1428 van de 1449 meldingen van cspell, op
+dezelfde plek. De andere 21 zijn veelgemaakte Engelse fouten die in een ander
+woordenboek wel een woord zijn; die meldt alleen de CI. Op alle 1085 lessen
+zonder fouten meldt de editor één woord te veel.
+
+### Opslaan en publiceren
 
 **Opslaan** bewaart je wijziging in een **concept**. Kies een bestaand concept
-op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Een concept
+op titel, of **Nieuw concept** met een titel ("Waar gaat dit over?"). Staat de
+pagina al in een open concept, dan slaat **Opslaan** (of Ctrl/Cmd+S) daar direct
+in op, zonder venster en met een standaardomschrijving. Een eigen omschrijving of
+een ander concept kies je via **Meer acties → Opslaan met omschrijving of in ander
+concept…**. Tekst die je typt terwijl het opslaan loopt, blijft staan. Een concept
 is achter de schermen altijd een branch plus een pull request
 (`concept/<site>-<base36>`, door de server gemaakt), maar die woorden zie je in de
-UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je de
-**Controle** en de voorbeelden, en **Publiceren** kan pas als de controle (`build`)
-op de nieuwste versie geslaagd is en er geen conflict is. De server controleert dat
-zelf nog eens vlak voor het publiceren.
+UI niet. Opslaan publiceert niet: op de conceptpagina (**Concepten**) zie je
+bovenaan of je kunt publiceren en waarom niet, met daaronder **Nog te doen** en de
+voorbeelden. **Publiceren** kan pas als de controle (`build`) op de nieuwste versie
+geslaagd is, geen ander onderdeel mislukt is en er geen conflict is. Alleen `tekst`
+(spelling en schrijfstijl) mag mislukt zijn: dat zijn suggesties, net als in de
+verplichte check van de docs-repo. De server controleert dit zelf nog eens vlak voor
+het publiceren.
+
+**Nog te doen** groepeert wat de controle vond per pagina. Elk punt met een bestand
+linkt naar de regel in de editor (`&regel=<nummer>`). Een kapotte link uit de buildlog
+noemt alleen een route; `backend/app/github/routes.py` zoekt daar het bestand bij, met
+het adres dat Docusaurus eraan geeft (`slug:`, nummers, `routeBasePath`). Past er niet
+precies één bestand bij, dan staat de melding er zonder link. Alleen een fout uit een
+onderdeel dat de server noemt als reden om niet te publiceren (`publish_blocked`)
+krijgt het label **Eerst oplossen**; de rest is een suggestie. De losse onderdelen
+van de controle staan onder **Details van de controle**. De namen van de
+schrijfregels staan in `frontend/src/lib/meldingen.ts`.
 
 Is de gepubliceerde versie intussen veranderd, dan werkt de conceptpagina het
 concept automatisch bij. Wat niet overlapt wordt samengevoegd; blokken die aan
@@ -197,9 +284,15 @@ lesmateriaal.
 
 ## Cursus-homepages, pagina-eigenschappen en vormgeving
 
-Docusaurus-cursussen hebben naast **Lessen** ook **Pagina's**, **Homepage**,
-**Geavanceerd** (categorie-instellingen en tags), en **Vormgeving**. De Svelte-hoofdsite `coderius.nl`
-valt buiten deze editor.
+Een cursus heeft één rij met onderdelen: **Lessen**, **Pagina's**, **Startpagina en
+vormgeving** en **Geavanceerd** (categorie-instellingen en tags). De Svelte-hoofdsite
+`coderius.nl` heeft geen startpagina in deze editor. Boven de lijst met pagina's staat
+een zoekveld. Klik op een pagina om hem te bekijken; dubbelklik, of druk op Enter op
+de gekozen pagina, om hem te bewerken.
+
+In het menu links staat alleen het vak van de huidige cursus open. Vakken die je zelf
+opent of sluit, blijven zo. Tijdens het bewerken kun je het hele menu sluiten; ook die
+keuze wordt in deze browser onthouden.
 
 De homepage bewaart bewerkbare MDX in `src/content/homepage.mdx`. Voeg intro's,
 tekstsecties, kolommen, kaarten, knoppen, afbeeldingen en scheidingslijnen toe.
@@ -207,6 +300,10 @@ Klik rechtstreeks op titels, knopteksten en inhoud om ze te bewerken. Kies nieuw
 secties uit de visuele galerij en verplaats ze met slepen of de pijltjes.
 Dupliceren, verwijderen, ongedaan maken en opnieuw uitvoeren werken op de pagina.
 Controleer de indeling met het mobiele voorbeeld en de licht/donker-weergave.
+Alles staat in één balk boven de pagina. Houdt iets het opslaan tegen, dan staat dat
+bij de sectie of het veld zelf en telt de balk de punten (**Eerst 2 punten
+oplossen**); een klik brengt je erheen. Een pagina die niet getoond kan worden,
+herstel je ter plekke als broncode. De vakpagina-editor werkt met dezelfde balk.
 Bestaande interactieve onderdelen blijven als bronblokken behouden en werken in de echte cursusbuild. De IDE behoudt zijn
 schermvullende indeling. Onbekende MDX en dynamische eigenschappen blijven intact.
 
@@ -214,7 +311,8 @@ Bij **Lessen** maak je met **Nieuwe map** een hoofdstuk aan. Kies de naam en
 bovenliggende map; de categorie-instellingen en overzichtspagina worden automatisch
 aangemaakt. Na opslaan blijft de nieuwe map geselecteerd voor **Nieuwe les**.
 Les- en paginatemplates zijn visuele keuzes; de bestandsnaam wordt uit de titel
-afgeleid. Via het tandwiel bij een map wijzig je bestaande categorie-instellingen.
+afgeleid. Het menu bij een map heeft **Mapinstellingen**, hernoemen of verplaatsen, en
+verwijderen.
 
 Pagina-instellingen bevatten de Docusaurus 3.10.1-eigenschappen voor het gekozen
 paginatype, inclusief tags, SEO, menu, navigatie, inhoudsopgave en publicatie.

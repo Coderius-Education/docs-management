@@ -16,9 +16,9 @@ export const STATUS_LABEL: Record<ConceptStatus, string> = {
 
 export const STATUS_COLOR: Record<ConceptStatus, string> = {
   concept: 'gray',
-  wordt_gecontroleerd: 'yellow',
+  wordt_gecontroleerd: 'blue',
   klaar: 'green',
-  aandacht: 'red',
+  aandacht: 'orange',
   gepubliceerd: 'grape',
   verworpen: 'gray',
 };
@@ -37,6 +37,14 @@ const CHECK_LABEL: Record<string, string> = {
   godot: 'Godot-codeblokken',
   robotica: 'Robotica-codeblokken',
   fullstack: 'Fullstack-codeblokken',
+  registry: 'Lijst met cursussen',
+  blokken: 'Codeblokken in de lessen',
+  publiceer: 'Voorbeelden klaarzetten',
+  voorraad: 'Eerdere builds ophalen',
+  browser: 'Python uitproberen in de browser',
+  terminal: 'Terminal uitproberen in de browser',
+  schermen: 'Past elke les op het scherm',
+  'schermen-direct': 'Past elke les op het scherm',
 };
 
 export function checkLabel(name: string): string {

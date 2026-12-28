@@ -1,7 +1,14 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { SiteInfo, SubjectInfo } from '../api/types';
-import { OTHER_GROUP, filterSites, groupSitesBySubject, parseClosed } from './subjectGroups';
+import {
+  OTHER_GROUP,
+  filterSites,
+  groupSitesBySubject,
+  isSidebarOpen,
+  parseClosed,
+  subjectOfPath,
+} from './subjectGroups';
 
 function site(slug: string, subject: string | null, display_name = slug): SiteInfo {
   const domain = subject ? `${subject}.coderius.nl` : 'coderius.nl';
@@ -48,4 +55,28 @@ it('reads remembered closed Vakken and treats anything else as all open', () => 
   expect(parseClosed(null)).toEqual([]);
   expect(parseClosed('{kapot')).toEqual([]);
   expect(parseClosed('"wo"')).toEqual([]);
+});
+
+describe('sidebar', () => {
+  const groups = groupSitesBySubject(
+    [
+      { slug: 'python', subject: 'informatica' },
+      { slug: 'home', subject: null },
+    ].map((s) => ({ ...s, display_name: s.slug, domain: '', path: s.slug, url: '' })),
+    [{ slug: 'informatica', display_name: 'Informatica', domain: '' }],
+  );
+
+  it('finds the Vak of a course, its editor and its Vakpagina', () => {
+    expect(subjectOfPath('/sites/python/edit', groups)).toBe('informatica');
+    expect(subjectOfPath('/vakken/informatica/pagina', groups)).toBe('informatica');
+    expect(subjectOfPath('/sites/home', groups)).toBe(OTHER_GROUP);
+    expect(subjectOfPath('/concepten/3', groups)).toBeUndefined();
+  });
+
+  it('opens only the current Vak until the teacher chooses', () => {
+    expect(isSidebarOpen('wo', 'wo', [], [])).toBe(true);
+    expect(isSidebarOpen('wo', 'informatica', [], [])).toBe(false);
+    expect(isSidebarOpen('wo', 'informatica', ['wo'], [])).toBe(true);
+    expect(isSidebarOpen('wo', 'wo', [], ['wo'])).toBe(false);
+  });
 });

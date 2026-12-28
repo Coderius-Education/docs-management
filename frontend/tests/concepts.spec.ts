@@ -104,7 +104,9 @@ test('publiceren waits for the check and then publishes', async ({ page }) => {
   const api = await mockConceptApi(page);
   await page.goto('/concepten/9');
   await expect(page.getByText('Concept van docent')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Controle' })).toBeVisible();
+  // The job list is technical, so it waits behind a disclosure.
+  await expect(page.getByText('Eindcontrole')).toBeHidden();
+  await page.getByRole('button', { name: 'Details van de controle' }).click();
   await expect(page.getByText('Eindcontrole')).toBeVisible();
   await expect(page.getByText('Spelling en schrijfstijl')).toBeVisible();
   const publish = page.getByRole('button', { name: 'Publiceren', exact: true });
@@ -118,6 +120,7 @@ test('publiceren waits for the check and then publishes', async ({ page }) => {
   });
   await page.reload();
   await expect(page.getByText('Klaar om te publiceren')).toBeVisible();
+  await expect(page.getByText('Je kunt dit concept publiceren')).toBeVisible();
   await expect(publish).toBeEnabled();
   await publish.click();
   await expect(page.getByText('Gepubliceerd. De site wordt opnieuw gebouwd.')).toBeVisible();
@@ -239,8 +242,7 @@ test('a save that collides with another save opens the block chooser', async ({ 
   await expect(page.getByText('Concept: Les verbeteren')).toBeVisible();
   await page.getByText('Broncode', { exact: true }).click();
   await page.locator('.cm-content').fill(BASE.replace('Uitleg.', 'Mijn uitleg.'));
-  await page.getByRole('button', { name: 'Opslaan…', exact: true }).click();
-  await page.getByRole('button', { name: 'Concept opslaan', exact: true }).click();
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
   await expect(page.getByText('Iemand anders heeft deze pagina ook gewijzigd')).toBeVisible();
   expect(puts[0]).toMatchObject({ sha: 'oud', base_text: BASE, branch: 'lesson' });
   await page.getByText('Beide', { exact: true }).click();
@@ -252,7 +254,7 @@ test('a save that collides with another save opens the block chooser', async ({ 
   });
   await page.getByRole('button', { name: 'Verder bewerken', exact: true }).click();
   // The editor now shows the merged text, so nothing is left unsaved.
-  await expect(page.getByText('Opgeslagen', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Opgeslagen om/)).toBeVisible();
 });
 
 test('verwerpen asks before it discards the concept', async ({ page }) => {
@@ -298,25 +300,94 @@ const MELDINGEN = {
   ],
 };
 
-test('a failed check explains what to fix and links to the lesson', async ({ page }) => {
+const todo = (page: Page) => page.getByRole('region', { name: 'Nog te doen' });
+
+test('a failed check explains what to fix first and links to the line in the lesson', async ({ page }) => {
   const api = await mockConceptApi(page);
   api.state.detail = detail({
     status: 'aandacht',
-    publish_blocked: 'De controle vond problemen',
+    publish_blocked: 'Controle mislukt: build, build (python).',
     checks: [
       { id: 1, name: 'build (python)', status: 'completed', conclusion: 'failure' },
       { id: 2, name: 'tekst', status: 'completed', conclusion: 'success' },
+      { id: 3, name: 'build', status: 'completed', conclusion: 'failure' },
     ],
   });
   api.state.meldingen = MELDINGEN;
   await page.goto('/concepten/9');
-  const meldingen = page.getByLabel('Meldingen van de controle');
-  await expect(meldingen).toContainText('1 probleem houdt publiceren tegen');
-  await expect(meldingen).toContainText('Kapotte link: Op /python/docs/intro');
-  await expect(meldingen).toContainText('Cursus python bouwen');
-  await expect(meldingen).toContainText('1 waarschuwing');
-  await meldingen.getByRole('link', { name: 'lussen.md' }).click();
-  await expect(page).toHaveURL(/\/sites\/python\/edit\?path=lussen.md&ref=concept%2Fpython-k3j4&scope=docs/);
+  await expect(page.getByText('Publiceren kan nog niet')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Niet gelukt: Cursus python bouwen.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeDisabled();
+  await expect(todo(page)).toContainText(
+    'Los eerst 1 probleem op om te kunnen publiceren. 1 suggestie houdt publiceren niet tegen.',
+  );
+  // Found in the build log, and no file fits the address: no link, but it stays visible and is the first thing to do.
+  const groups = todo(page).getByRole('region');
+  await expect(groups.nth(0)).toContainText('/python/docs/intro');
+  await expect(groups.nth(0)).toContainText('Eerst oplossen');
+  await expect(groups.nth(0)).toContainText('maar die pagina bestaat niet');
+  await expect(groups.nth(0).getByRole('link')).toHaveCount(0);
+  await expect(groups.nth(1)).toContainText('Onbekend woord');
+  await expect(groups.nth(1)).not.toContainText('Eerst oplossen');
+  await groups.nth(1).getByRole('link', { name: 'Onbekend woord, regel 4 in Lussen bekijken' }).click();
+  await expect(page).toHaveURL(
+    /\/sites\/python\/edit\?path=lussen.md&ref=concept%2Fpython-k3j4&scope=docs&regel=4$/,
+  );
+});
+
+test('errors that do not block publishing are suggestions, in readable words', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  api.state.detail = detail({
+    status: 'klaar',
+    publish_blocked: null,
+    checks: [
+      { id: 1, name: 'build', status: 'completed', conclusion: 'success' },
+      { id: 2, name: 'tekst', status: 'completed', conclusion: 'failure' },
+    ],
+  });
+  const file = { site: 'python', scope: 'docs', path: 'lussen.md' };
+  api.state.meldingen = {
+    head_sha: 'head',
+    meldingen: Array.from({ length: 7 }, (_, i) => ({
+      check: 'tekst',
+      level: 'error',
+      title: i ? 'spelling' : 'u-vorm',
+      message: `Melding ${i + 1}`,
+      file,
+      line: i + 1,
+      page: null,
+    })),
+  };
+  await page.goto('/concepten/9');
+  await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeEnabled();
+  await expect(todo(page)).toContainText('7 suggesties houden publiceren niet tegen.');
+  await expect(todo(page)).toContainText('Schrijf je en jouw');
+  await expect(todo(page)).not.toContainText('u-vorm');
+  await expect(todo(page)).not.toContainText('Eerst oplossen');
+  await expect(todo(page).getByText('Melding 7')).toHaveCount(0);
+  await todo(page).getByRole('button', { name: 'Alle 7 suggesties tonen' }).click();
+  await expect(todo(page).getByText('Melding 7')).toBeVisible();
+});
+
+test('text findings are shown as blocking when the server names their check', async ({ page }) => {
+  const api = await mockConceptApi(page);
+  api.state.detail = detail({
+    status: 'aandacht',
+    publish_blocked: 'Controle mislukt: tekst.',
+    checks: [
+      { id: 1, name: 'build', status: 'completed', conclusion: 'success' },
+      { id: 2, name: 'tekst', status: 'completed', conclusion: 'failure' },
+    ],
+  });
+  api.state.meldingen = {
+    head_sha: 'head',
+    meldingen: [{ ...MELDINGEN.meldingen[0], level: 'error' }],
+  };
+  await page.goto('/concepten/9');
+  await expect(page.getByRole('button', { name: 'Publiceren', exact: true })).toBeDisabled();
+  await expect(todo(page)).toContainText('Los eerst 1 probleem op om te kunnen publiceren.');
+  await expect(todo(page)).toContainText('Eerst oplossen');
+  await expect(todo(page)).not.toContainText('suggestie');
 });
 
 test('without completed checks no messages are fetched', async ({ page }) => {
@@ -327,8 +398,9 @@ test('without completed checks no messages are fetched', async ({ page }) => {
   const fetched: string[] = [];
   page.on('request', (request) => fetched.push(new URL(request.url()).pathname));
   await page.goto('/concepten/9');
+  await expect(todo(page)).toContainText('De controle loopt nog.');
+  await page.getByRole('button', { name: 'Details van de controle' }).click();
   await expect(page.getByText('Eindcontrole')).toBeVisible();
-  await expect(page.getByLabel('Meldingen van de controle')).toHaveCount(0);
   expect(fetched).toContain('/api/concepts/9');
   expect(fetched).not.toContain('/api/concepts/9/meldingen');
 });

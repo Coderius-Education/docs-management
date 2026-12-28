@@ -35,7 +35,20 @@ export interface LessonNode {
 const processor = createProcessor({
   remarkPlugins: [remarkGfm, remarkDirective],
 });
+// The page, its preview and the suggestions read the same text after every key.
+const RECENT = 6;
+const recent = new Map<string, LessonNode>();
+
+/** The tree is shared between callers: read it, never change it. */
 export function parseTree(source: string): LessonNode {
+  const known = recent.get(source);
+  if (known) return known;
+  const tree = parseSource(source);
+  recent.set(source, tree);
+  if (recent.size > RECENT) recent.delete(recent.keys().next().value!);
+  return tree;
+}
+function parseSource(source: string): LessonNode {
   // Docusaurus' MDX compatibility accepts legacy heading IDs. Escape the brace
   // for the MDX parser, then map every AST range back to the original source.
   const insertions: number[] = [];
@@ -94,6 +107,9 @@ export function replaceRange(source: string, r: Range, text: string): string {
   if (r.from < 0 || r.to < r.from || r.to > source.length)
     throw new Error('De bron is gewijzigd; open het blok opnieuw.');
   return source.slice(0, r.from) + text + source.slice(r.to);
+}
+export function escapeText(value: string): string {
+  return value.replace(/[\\*_[\]<>`{}]/g, '\\$&').replace(/\r?\n/g, ' ');
 }
 export function textContent(node: LessonNode): string {
   return node.value ?? node.children?.map(textContent).join('') ?? '';

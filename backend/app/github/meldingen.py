@@ -2,7 +2,7 @@
 
 Bron: de annotaties van de check-runs (spelling, cross-links, codeblokken
 schrijven `::error file=…::`). Docusaurus' eigen kapotte-linkfout staat alleen
-in het log van `build (<site>)`; die lezen we daar uit.
+in het log van `build (<site>)`; die lezen we daar uit, en zoeken het bestand erbij.
 """
 
 import asyncio
@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from app.config import get_registry, site_dir
 from app.github.client import GitHubClient, repo_path
+from app.github.routes import bestand_bij_route
 
 MAX_PER_CHECK = 50
 MAX_LOG_FOUTEN = 5
@@ -81,14 +82,16 @@ async def _van_run(client: GitHubClient, run: dict) -> list[dict]:
             message = (a.get("message") or "").strip()
             if level is None or RUIS_RE.match(message):
                 continue
+            bestand = _bestand(a.get("path"))
             meldingen.append(
                 {
                     "check": run["name"],
                     "level": level,
                     "title": a.get("title") or "",
                     "message": message,
-                    "file": _bestand(a.get("path")),
-                    "line": a.get("start_line") if _bestand(a.get("path")) else None,
+                    "file": bestand,
+                    "line": a.get("start_line") if bestand else None,
+                    "column": a.get("start_column") if bestand else None,
                     "page": None,
                 }
             )
@@ -105,10 +108,30 @@ async def _van_run(client: GitHubClient, run: dict) -> list[dict]:
         except HTTPException:
             log = ""
         meldingen += [
-            {"check": run["name"], "level": "error", "file": None, "line": None, **m}
+            {
+                "check": run["name"],
+                "level": "error",
+                "file": None,
+                "line": None,
+                "column": None,
+                **m,
+            }
             for m in uit_log(log)
         ]
     return meldingen
+
+
+async def _koppel_bestanden(client: GitHubClient, sha: str, meldingen: list[dict]) -> None:
+    """Vult `file` in bij meldingen uit de buildlog, die alleen een route noemen."""
+    per_site: dict[str, list[dict]] = {}
+    for melding in meldingen:
+        match = re.fullmatch(r"build \((.+)\)", melding["check"])
+        if melding["page"] and match:
+            per_site.setdefault(match.group(1), []).append(melding)
+    for site, lijst in per_site.items():
+        bestanden = await bestand_bij_route(client, site, sha, {m["page"] for m in lijst})
+        for melding in lijst:
+            melding["file"] = bestanden.get(melding["page"])
 
 
 async def concept_meldingen(client: GitHubClient, number: int) -> dict:
@@ -117,4 +140,6 @@ async def concept_meldingen(client: GitHubClient, number: int) -> dict:
     checks = await client.get(repo_path(f"/commits/{sha}/check-runs"), params={"per_page": 100})
     runs = [run for run in checks.get("check_runs", []) if run.get("status") == "completed"]
     per_run = await asyncio.gather(*(_van_run(client, run) for run in runs))
-    return {"head_sha": sha, "meldingen": [m for lijst in per_run for m in lijst]}
+    meldingen = [m for lijst in per_run for m in lijst]
+    await _koppel_bestanden(client, sha, meldingen)
+    return {"head_sha": sha, "meldingen": meldingen}

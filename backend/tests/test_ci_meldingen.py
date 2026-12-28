@@ -88,6 +88,7 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
                 {
                     "path": "sites/informatica/python/docs/unit/les.md",
                     "start_line": 4,
+                    "start_column": 12,
                     "annotation_level": "warning",
                     "title": "spelling",
                     "message": "Onbekend woord: 'lusje'",
@@ -131,6 +132,7 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
         )
     )
     respx.get(f"{REPO}/actions/jobs/2/logs").mock(return_value=Response(200, text=LOG))
+    respx.get(f"{REPO}/git/trees/head").mock(return_value=Response(404, json={}))
 
     resp = await api_client.get("/api/concepts/9/meldingen")
     assert resp.status_code == 200, resp.text
@@ -144,6 +146,7 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
         "message": "Onbekend woord: 'lusje'",
         "file": {"site": "python", "scope": "docs", "path": "unit/les.md"},
         "line": 4,
+        "column": 12,
         "page": None,
     }
     assert [(m["check"], m["level"], m["title"]) for m in meldingen[1:]] == [
@@ -152,4 +155,5 @@ async def test_concept_messages_come_from_annotations_and_failed_build_logs(api_
         ("build (python)", "error", "Kapot anker"),
         ("build", "error", ""),
     ]
+    assert all(m["column"] is None and m["file"] is None for m in meldingen[1:])
     assert meldingen[-1]["message"].startswith("test was nodig")

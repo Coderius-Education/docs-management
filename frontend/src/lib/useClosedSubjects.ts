@@ -1,7 +1,12 @@
 import { useLocalStorage } from '@mantine/hooks';
 import { useCallback } from 'react';
 
-import { parseClosed } from './subjectGroups';
+import {
+  isSidebarOpen,
+  parseClosed,
+  SIDEBAR_CLOSED_KEY,
+  SIDEBAR_OPENED_KEY,
+} from './subjectGroups';
 
 /** Remembered open/closed state of the Vak folders; Vakken are open unless closed. */
 export function useClosedSubjects(storageKey: string) {
@@ -33,4 +38,28 @@ export function useClosedSubjects(storageKey: string) {
   );
 
   return { isOpen, toggle, setAll };
+}
+
+/** The sidebar opens the current Vak by itself and remembers what the teacher opened or closed. */
+export function useSidebarSubjects(current: string | undefined) {
+  const [closed, setClosed] = useLocalStorage<string[]>({
+    key: SIDEBAR_CLOSED_KEY,
+    defaultValue: [],
+    getInitialValueInEffect: false,
+    deserialize: parseClosed,
+  });
+  const [opened, setOpened] = useLocalStorage<string[]>({
+    key: SIDEBAR_OPENED_KEY,
+    defaultValue: [],
+    getInitialValueInEffect: false,
+    deserialize: parseClosed,
+  });
+  const isOpen = (key: string) => isSidebarOpen(key, current, opened, closed);
+  const toggle = (key: string) => {
+    const open = isOpen(key);
+    const without = (keys: string[]) => keys.filter((k) => k !== key);
+    setClosed(open ? [...without(closed), key] : without(closed));
+    setOpened(open ? without(opened) : [...without(opened), key]);
+  };
+  return { isOpen, toggle };
 }

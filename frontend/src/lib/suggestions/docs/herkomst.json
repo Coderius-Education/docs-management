@@ -1,0 +1,19 @@
+{
+  "toelichting": "Kopie uit de docs-repo, gemaakt met `pnpm docs-regels`. Wijzig de regels daar, niet hier.",
+  "repo": "Coderius-Education/docs",
+  "commit": "ed5a561a7015c0f13820e6999b25f77e5dfc480e",
+  "bestanden": {
+    "stijl.js": {
+      "bron": "packages/shared/stijl.js",
+      "sha256": "2411f022dfc589afbe675d1b7adf423ebd512ddc5accc8070ea62e5a362c80f9"
+    },
+    "cspell.json": {
+      "bron": "cspell.json",
+      "sha256": "f666fbcb0710cf6b53ac77bc12ad4075fe42b4691338314fb40e5b0a7b119b3e"
+    },
+    "cspell-woorden.txt": {
+      "bron": "cspell-woorden.txt",
+      "sha256": "7d95124b7b9e22fb0ea2ea4fc1022ed7932156ef5823b46dd9a8db864d512b21"
+    }
+  }
+}

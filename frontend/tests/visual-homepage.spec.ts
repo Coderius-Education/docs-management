@@ -147,3 +147,56 @@ test('button text edits and dragging preserve valid MDX and existing tools', asy
     canvas.getByRole('textbox', { name: 'Knoptekst', exact: true }),
   ).toHaveText('Start <Python> {nu} *hier*');
 });
+
+const withProblems = `---
+title: Welkom
+draft: true
+---
+import { Section, Picture } from '@coderius/shared/components/HomepageSections';
+
+<Section title="Foto">
+
+<Picture src="blob:http://localhost/1" alt="Tijdelijk" />
+
+</Section>
+`;
+
+test('problems are shown in place and the bar leads to them', async ({ page }) => {
+  const writes = await mockStudio(page, { content: withProblems });
+  await page.goto(studioUrl());
+  const canvas = page.getByRole('region', { name: 'Cursuspagina', exact: true });
+  await expect(canvas.locator('[data-section-path="0.0"]')).toContainText(
+    'Deze afbeelding heeft een tijdelijk of ongeldig adres.',
+  );
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Eerst 2 punten oplossen' }).click();
+  await page.getByRole('menuitem', { name: /ongeldig adres/ }).click();
+  const address = page.getByRole('textbox', { name: 'Afbeeldingslink', exact: true });
+  await expect(address).toBeFocused();
+  await address.fill('/img/lus.png');
+
+  await page.getByRole('button', { name: 'Eerst 1 punt oplossen' }).click();
+  await page.getByRole('menuitem', { name: /kladversie/ }).click();
+  await page.getByRole('button', { name: 'Instelling weghalen' }).click();
+  await save(page);
+  expect(writes[0].content).toContain('src={"/img/lus.png"}');
+  expect(writes[0].content).toContain('title: Welkom');
+  expect(writes[0].content).not.toContain('draft');
+});
+
+test('a page that cannot be shown is repaired as source', async ({ page }) => {
+  const writes = await mockStudio(page, { content: '<Section title="Los">\n\nTekst.\n' });
+  await page.goto(studioUrl());
+  await expect(page.getByRole('heading', { name: 'Herstel de broncode van deze pagina' })).toBeVisible();
+  const back = page.getByRole('button', { name: 'Terug naar de pagina' });
+  await expect(back).toBeDisabled();
+  await page.locator('.studio-repair .cm-content').fill('# Welkom\n\nTekst.\n');
+  await expect(page.getByText('De broncode klopt weer.')).toBeVisible();
+  await back.click();
+  await expect(
+    page.getByRole('region', { name: 'Cursuspagina', exact: true }),
+  ).toContainText('Welkom');
+  await save(page);
+  expect(writes[0].content).toBe('# Welkom\n\nTekst.\n');
+});
